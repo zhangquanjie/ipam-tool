@@ -1,0 +1,22 @@
+{% extends 'base.html' %}{% block content %}
+<h1>{{ '编辑台账：' ~ item.ip if item else '新增台账记录' }}</h1>
+<div class="card"><form method="post" class="grid">
+{% if not item %}<label>IP地址<input name="ip" required placeholder="例如 192.168.1.10"></label><label>所属网段<select name="subnet_id" required><option value="">请选择</option>{% for s in subnets %}<option value="{{s.id}}">{{s.cidr}} - {{s.name}}</option>{% endfor %}</select></label>{% endif %}
+<label>状态<select name="status">{% for v,n in [('used','已使用'),('free','空闲'),('reserved','保留'),('offline','离线')] %}<option value="{{v}}" {% if item and item.status==v %}selected{% endif %}>{{n}}</option>{% endfor %}</select></label>
+<label>MAC地址<input name="mac" value="{{item.mac if item else ''}}" placeholder="00:11:22:33:44:55"></label>
+<label>设备类型<input name="device_type" value="{{item.device_type if item else ''}}" placeholder="交换机/路由器/服务器/摄像头"></label>
+<label>设备名称<input name="device_name" value="{{item.device_name if item else ''}}" placeholder="例如 SW-Core-01"></label>
+<label>所属VLAN<input name="vlan" value="{{item.vlan if item else ''}}" placeholder="例如 10"></label>
+<label>登录方式<input name="login_method" value="{{item.login_method if item else ''}}" placeholder="SSH/Telnet/HTTP/HTTPS，可填写多个"></label>
+<label>登录端口<input name="login_ports" value="{{item.login_ports if item else ''}}" placeholder="例如 22/23/80/443"></label>
+<label>用户名<input name="login_username" value="{{item.login_username if item else ''}}"></label>
+<label>密码<div class="passwordbox"><input id="login_password" type="password" name="login_password" value="{{password_value}}" autocomplete="off"><button type="button" class="secondary small" onclick="togglePwd()">显示/隐藏</button></div></label>
+<label>设备位置<input name="location" value="{{item.location if item else ''}}" placeholder="例如 1号机房 A01机柜"></label>
+<label>负责人<input name="owner" value="{{item.owner if item else ''}}"></label>
+<label>用途<input name="purpose" value="{{item.purpose if item else ''}}"></label>
+<label>申请时间<input type="datetime-local" name="application_time" value="{{item.application_time.strftime('%Y-%m-%dT%H:%M') if item and item.application_time else ''}}"></label>
+<label class="wide">备注<textarea name="note">{{item.note if item else ''}}</textarea></label>
+<div class="wide form-actions"><button>保存</button><a class="btn secondary" href="/ips">返回</a></div>
+</form></div>
+<script>function togglePwd(){const x=document.getElementById('login_password');x.type=x.type==='password'?'text':'password';}</script>
+{% endblock %}

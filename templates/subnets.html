@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>网段管理</h1>
+<div class="card">
+    <h2>新增网段</h2>
+    <form method="post" class="grid">
+        <label>名称
+            <input name="name" required placeholder="办公网">
+        </label>
+        <label>CIDR
+            <input name="cidr" required placeholder="192.168.10.0/24">
+        </label>
+        <label>VLAN
+            <input name="vlan" placeholder="10">
+        </label>
+        <label>网关
+            <input name="gateway" placeholder="192.168.10.1">
+        </label>
+        <label>位置
+            <input name="location">
+        </label>
+        <label>描述
+            <input name="description">
+        </label>
+        <label>地址管理模式
+            <select name="address_mode">
+                <option value="manual" selected>手工台账模式（推荐，不生成空闲IP）</option>
+                <option value="pool">完整地址池模式（生成整个网段）</option>
+            </select>
+        </label>
+        <button>创建网段</button>
+    </form>
+    <p class="muted">手工台账模式仅保存网段信息，只有手工登记或从“自动获取”确认加入的 IP 才会出现在台账。完整地址池模式会生成整个网段并区分已使用/未使用。</p>
+</div>
+
+<div class="card">
+    <table>
+        <tr>
+            <th>名称</th>
+            <th>CIDR</th>
+            <th>VLAN</th>
+            <th>网关</th>
+            <th>位置</th>
+            <th>模式</th>
+            <th>操作</th>
+        </tr>
+        {% for s in subnets %}
+        <tr>
+            <td>{{ s.name }}</td>
+            <td><a href="{{ url_for('ips.ips_list', subnet=s.id) }}">{{ s.cidr }}</a></td>
+            <td>{{ s.vlan }}</td>
+            <td>{{ s.gateway }}</td>
+            <td>{{ s.location }}</td>
+            <td>{{ '手工台账' if s.address_mode == 'manual' else '完整地址池' }}</td>
+            <td>
+                {% if current_user.role == 'admin' %}
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <!-- 这里增加了【编辑】按钮 -->
+                    <a href="{{ url_for('ips.edit_subnet', sid=s.id) }}" class="btn secondary" style="padding: 6px 12px; font-size: 13px;">编辑</a>
+                    <form method="post" action="{{ url_for('ips.delete_subnet', sid=s.id) }}" onsubmit="return confirm('确认删除整个网段及其台账记录？')" style="margin: 0;">
+                        <button class="danger" style="padding: 6px 12px; font-size: 13px;">删除</button>
+                    </form>
+                </div>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </table>
+</div>
+{% endblock %}

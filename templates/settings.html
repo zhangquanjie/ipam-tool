@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% block content %}<h1>系统设置</h1><div class="card"><form method="post" class="grid"><label>系统名称<input name="system_name" value="{{system_name}}" required></label><label>自动扫描间隔（分钟）<input name="scan_interval_minutes" type="number" min="1" value="{{scan_interval}}"></label><button>保存设置</button></form><p class="muted">扫描器每分钟检查一次是否到期，只扫描已启用且开启“自动扫描”的核心/汇聚设备。</p></div>
+<div class="card">
+<h2>数据备份与恢复</h2>
+<p class="muted">建议定期备份数据库，恢复操作会覆盖当前数据，请谨慎操作。</p>
+<div class="actions">
+<a class="btn" href="/backup">立即备份数据库</a>
+<form method="post" action="/restore" enctype="multipart/form-data" style="display:flex;gap:10px;align-items:center">
+<input type="file" name="backup_file" accept=".sql">
+<button class="danger" onclick="return confirm('恢复将覆盖当前数据库，确认继续？')">恢复数据库</button>
+</form>
+</div>
+</div>{% endblock %}

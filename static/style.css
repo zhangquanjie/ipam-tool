@@ -1,0 +1,650 @@
+/* ==========================================
+   1. 基础重置与全局布局
+========================================== */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  overflow-x: hidden;
+}
+
+body {
+  background: #f5f7fb;
+  color: #172033;
+  font-family: Inter, "Microsoft YaHei", Arial, sans-serif;
+}
+
+/* ==========================================
+   2. 页面结构与排版
+========================================== */
+header {
+  width: 100%;
+  min-width: 0;
+  min-height: 64px;
+  padding: 0 clamp(12px, 2vw, 28px);
+  background: #101828;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+header > * {
+  min-width: 0;
+}
+
+.brand {
+  flex-shrink: 0;
+  font-weight: 700;
+  font-size: 20px;
+}
+
+nav {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+nav a {
+  color: #e6eaf2;
+  text-decoration: none;
+  padding: 7px 10px;
+  border-radius: 8px;
+  transition: background 0.2s;
+  white-space: nowrap;
+}
+
+nav a:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+nav span {
+  color: #98a2b3;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+main {
+  width: 100%;
+  max-width: 1800px;
+  min-width: 0;
+  margin: 20px auto;
+  padding: 0 clamp(8px, 1.2vw, 18px);
+}
+
+h1 {
+  font-size: 26px;
+  line-height: 1.35;
+}
+
+.card {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 16px 0;
+  padding: clamp(12px, 1.2vw, 18px);
+  background: #fff;
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.card h2 {
+  margin-top: 0;
+  color: #101828;
+  font-size: 18px;
+}
+
+/* ==========================================
+   3. 组件与表单元素
+========================================== */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(160px, 100%), 1fr)
+  );
+  gap: 14px;
+  margin: 16px 0;
+}
+
+.stats .card {
+  display: flex;
+  flex-direction: column;
+}
+
+.stat {
+  min-width: 0;
+  padding: 18px;
+  background: #fff;
+  border: 1px solid #e4e8ef;
+  border-radius: 10px;
+}
+
+.stat b,
+.stats b {
+  display: block;
+  font-size: 28px;
+}
+
+.stat span,
+.stats span {
+  color: #6b7280;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: end;
+}
+
+.grid > *,
+.stats > *,
+.filters > *,
+.pagehead > *,
+.actions > *,
+.passwordbox > *,
+.form-actions > *,
+.uploadform > *,
+.bulkbar > * {
+  min-width: 0;
+}
+
+label {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #475467;
+  font-size: 14px;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+}
+
+textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+
+button,
+.btn {
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 14px;
+  background: #175cd3;
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  text-decoration: none;
+  cursor: pointer;
+  display: inline-block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+button:hover,
+.btn:hover {
+  filter: brightness(0.95);
+}
+
+.secondary {
+  background: #667085;
+}
+
+.danger {
+  background: #d92d20;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns:
+    minmax(180px, 2fr)
+    minmax(120px, 1fr)
+    minmax(120px, 1fr)
+    auto;
+  gap: 10px;
+}
+
+/* ==========================================
+   4. 表格及溢出控制
+========================================== */
+.tablewrap {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+table {
+  width: 100%;
+  max-width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  font-size: 13px;
+}
+
+th,
+td {
+  min-width: 0;
+  padding: 9px 8px;
+  border-bottom: 1px solid #eaecf0;
+  text-align: left;
+  vertical-align: middle;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+th {
+  color: #475467;
+  background: #f9fafb;
+}
+
+table tbody tr:hover {
+  background: #f9fafb;
+}
+
+/* 第一列、状态徽章和等宽内容一般不换行 */
+th:first-child,
+td:first-child,
+.badge,
+.mono {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* 操作列中的按钮允许自动换行排列 */
+td .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 防止长链接、长编号撑开页面 */
+td a,
+.card p,
+.card span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================
+   5. 状态与徽章
+========================================== */
+.mono {
+  font-family: Consolas, "Courier New", monospace;
+}
+
+.badge {
+  display: inline-block;
+  padding: 4px 8px;
+  background: #eee;
+  border-radius: 20px;
+  font-size: 12px;
+}
+
+.badge.used {
+  background: #dcfae6;
+  color: #067647;
+}
+
+.badge.free {
+  background: #eef2f7;
+  color: #4b5563;
+}
+
+.badge.reserved {
+  background: #f2f4f7;
+  color: #344054;
+}
+
+.badge.offline {
+  background: #fee4e2;
+  color: #b42318;
+}
+
+.alert {
+  margin: 10px 0;
+  padding: 12px 14px;
+  background: #eef2f6;
+  border-radius: 8px;
+}
+
+.alert.success {
+  background: #dcfae6;
+}
+
+.alert.danger {
+  background: #fee4e2;
+}
+
+.login {
+  width: calc(100% - 24px);
+  max-width: 420px;
+  margin: 100px auto;
+}
+
+.login form {
+  display: grid;
+  gap: 16px;
+}
+
+.muted {
+  color: #667085;
+  font-size: 13px;
+}
+
+.pagehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+
+.actions form {
+  margin: 0;
+}
+
+.small {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.passwordbox {
+  display: flex;
+  gap: 8px;
+}
+
+.passwordbox input {
+  flex: 1 1 auto;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.uploadform {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.settingsform {
+  width: 100%;
+  max-width: 720px;
+  display: grid;
+  gap: 16px;
+}
+
+.check {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.check input {
+  width: auto !important;
+}
+
+.bulkbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+
+.bulkbar button {
+  margin: 0;
+}
+
+th input[type="checkbox"],
+td input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.copy-btn {
+  background: #667085;
+}
+
+.theme-btn {
+  padding: 5px 10px;
+  background: none;
+  color: inherit;
+  border: 1px solid #667085;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* ==========================================
+   6. 主题适配
+========================================== */
+body.dark {
+  background: #111827;
+  color: #e5e7eb;
+}
+
+body.dark header {
+  background: #030712;
+}
+
+body.dark .card,
+body.dark .stat {
+  background: #1f2937;
+  border-color: #374151;
+  color: #e5e7eb;
+}
+
+body.dark .card h2,
+body.dark th {
+  color: #e5e7eb;
+}
+
+body.dark th {
+  background: #111827;
+}
+
+body.dark table tbody tr:hover {
+  background: #273244;
+}
+
+body.dark input,
+body.dark select,
+body.dark textarea {
+  background: #111827;
+  color: #e5e7eb;
+  border-color: #4b5563;
+}
+
+body[data-theme="blue"] {
+  --bg: #eaf2ff;
+  --card: #ffffff;
+  --text: #102a43;
+}
+
+body[data-theme="green"] {
+  --bg: #eaf7ef;
+  --card: #ffffff;
+  --text: #143d2b;
+}
+
+body[data-theme="purple"] {
+  --bg: #f4edff;
+  --card: #ffffff;
+  --text: #33204f;
+}
+
+body[data-theme="dark"] {
+  --bg: #111827;
+  --card: #1f2937;
+  --text: #e5e7eb;
+}
+
+/* 如果页面使用 data-theme 主题变量 */
+body[data-theme] {
+  background: var(--bg);
+  color: var(--text);
+}
+
+body[data-theme] .card,
+body[data-theme] .stat {
+  background: var(--card);
+}
+
+/* ==========================================
+   7. 响应式适配
+========================================== */
+@media (max-width: 1200px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filters > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 900px) {
+  header {
+    padding: 14px 16px;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  nav {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .stats,
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  main {
+    margin: 12px auto;
+    padding: 0 8px;
+  }
+
+  .pagehead {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .passwordbox {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .card {
+    padding: 12px;
+    border-radius: 9px;
+  }
+
+  .grid,
+  .stats,
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .filters > :first-child {
+    grid-column: auto;
+  }
+
+  th,
+  td {
+    padding: 8px 6px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  h1 {
+    font-size: 22px;
+  }
+
+  .brand {
+    font-size: 18px;
+  }
+
+  nav {
+    gap: 6px;
+  }
+
+  nav a {
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+
+  .form-actions,
+  .uploadform,
+  .bulkbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .form-actions button,
+  .form-actions .btn,
+  .uploadform button,
+  .uploadform .btn,
+  .bulkbar button,
+  .bulkbar .btn {
+    width: 100%;
+    text-align: center;
+  }
+}

@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>编辑网段</h1>
+<div class="card" style="max-width: 650px;">
+    <form method="post" class="grid">
+        <label class="wide">名称
+            <input name="name" value="{{ s.name }}" required placeholder="例如：办公网段">
+        </label>
+        <label class="wide">CIDR (核心底层关联，禁止修改)
+            <input value="{{ s.cidr }}" disabled>
+        </label>
+        <label>VLAN
+            <input name="vlan" value="{{ s.vlan }}" placeholder="例如：10">
+        </label>
+        <label>网关
+            <input name="gateway" value="{{ s.gateway }}" placeholder="例如：192.168.1.1">
+        </label>
+        <label class="wide">位置
+            <input name="location" value="{{ s.location }}" placeholder="例如：1号机房">
+        </label>
+        <label class="wide">描述备注
+            <input name="description" value="{{ s.description }}" placeholder="网段用途说明...">
+        </label>
+        
+        <div class="wide" style="margin-top: 15px; display: flex; gap: 10px;">
+            <button type="submit">保存修改</button>
+            <a href="{{ url_for('ips.subnets') }}" class="btn secondary">返回取消</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,149 @@
+import os
+from flask import Flask
+from sqlalchemy import inspect, text
+
+# 1. 导入基础底座
+from extensions import db, login_manager
+from models import User, AppSetting
+from utils import setting, set_setting, decrypt_secret
+
+# 2. 导入我们的四块“业务板卡” (蓝图)
+from routes.auth import auth_bp
+from routes.system import system_bp
+from routes.ips import ips_bp
+from routes.auto import auto_bp
+
+# 3. 导入后台定时任务引擎
+from scanner import start_scheduler
+
+
+def migrate_schema(app):
+    """自动升级数据库表结构的脚本"""
+    with app.app_context():
+        inspector = inspect(db.engine)
+        tables = inspector.get_table_names()
+        
+        if "ip_address" in tables:
+            cols = {c["name"] for c in inspector.get_columns("ip_address")}
+            wanted = {
+                "vlan": "VARCHAR(32) DEFAULT ''", "login_method": "VARCHAR(120) DEFAULT ''",
+                "login_ports": "VARCHAR(120) DEFAULT ''", "login_username": "VARCHAR(120) DEFAULT ''",
+                "login_password": "TEXT DEFAULT ''", "application_time": "TIMESTAMP NULL",
+            }
+            for name, ddl in wanted.items():
+                if name not in cols: 
+                    db.session.execute(text(f"ALTER TABLE ip_address ADD COLUMN {name} {ddl}"))
+                    
+        if "network_device" in tables:
+            cols = {c["name"] for c in inspector.get_columns("network_device")}
+            if "snmp_community" not in cols:
+                db.session.execute(text("ALTER TABLE network_device ADD COLUMN snmp_community TEXT DEFAULT ''"))
+                
+        if "subnet" in tables:
+            cols = {c["name"] for c in inspector.get_columns("subnet")}
+            if "address_mode" not in cols:
+                db.session.execute(text("ALTER TABLE subnet ADD COLUMN address_mode VARCHAR(16) DEFAULT 'pool'"))
+                db.session.execute(text("UPDATE subnet SET address_mode='pool' WHERE address_mode IS NULL OR address_mode=''"))
+                
+        db.session.commit()
+
+
+def bootstrap(app):
+    """系统初始化启动校验"""
+    with app.app_context():
+        db.create_all()
+        migrate_schema(app)
+        
+        # 初始化管理员账号
+        admin = os.getenv("ADMIN_USERNAME", "admin")
+        pwd = os.getenv("ADMIN_PASSWORD", "ChangeMe123!")
+        if not User.query.filter_by(username=admin).first():
+            u = User(username=admin, role="admin")
+            u.set_password(pwd)
+            db.session.add(u)
+            db.session.commit()
+            
+        # 初始化默认系统设置
+        if not AppSetting.query.filter_by(key="system_name").first(): 
+            set_setting("system_name", "IPAM 地址管理")
+        if not AppSetting.query.filter_by(key="scan_interval_minutes").first(): 
+            set_setting("scan_interval_minutes", "10")
+
+
+def create_app():
+    """工厂函数：组装 Flask 应用"""
+    app = Flask(__name__)
+    
+    # 核心配置
+    app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-change-me")
+    app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv("DATABASE_URL", "sqlite:///ipam.db")
+    app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+    # 挂载基础组件
+    db.init_app(app)
+    login_manager.init_app(app)
+    login_manager.login_view = "auth.login"
+
+    @login_manager.user_loader
+    def load_user(user_id):
+        return db.session.get(User, int(user_id))
+
+    # 全局模板变量注入 (所有HTML页面都能用)
+    @app.context_processor
+    def inject_settings():
+        return {"system_name": setting("system_name", "IPAM 地址管理")}
+
+    # 注入前端所需的文本拼接函数
+    def copy_ledger_text(x):
+        return "\n".join([
+            f"IP：{x.ip or ''}", f"MAC：{x.mac or ''}", f"设备类型：{x.device_type or ''}",
+            f"设备名称：{x.device_name or ''}", f"所属VLAN：{x.vlan or ''}",
+            f"登录方式：{x.login_method or ''}", f"登录端口：{x.login_ports or ''}",
+            f"用户名：{x.login_username or ''}", f"密码：{decrypt_secret(x.login_password) or ''}",
+            f"设备位置：{x.location or ''}", f"负责人：{x.owner or ''}", f"用途：{x.purpose or ''}",
+            f"申请时间：{x.application_time.strftime('%Y-%m-%d %H:%M') if x.application_time else ''}",
+            f"状态：{ {'free':'未使用','used':'已使用','reserved':'保留','offline':'离线'}.get(x.status,x.status) }",
+            f"备注：{x.note or ''}",
+        ])
+        
+    def copy_discovery_text(x):
+        return "\n".join([
+            f"IP：{x.ip or ''}", f"MAC：{x.mac or ''}", f"VLAN：{x.vlan or ''}",
+            f"接口：{x.interface or ''}", f"网关：{x.gateway or ''}", f"子网掩码：{x.netmask or ''}",
+            f"网段：{x.cidr or ''}", f"来源设备：{x.device.name if x.device else ''}",
+            f"来源管理IP：{x.device.host if x.device else ''}",
+        ])
+        
+    app.jinja_env.globals.update(copy_ledger_text=copy_ledger_text, copy_discovery_text=copy_discovery_text)
+
+    # 插上业务板卡 (注册蓝图)
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(system_bp)
+    app.register_blueprint(ips_bp)
+    app.register_blueprint(auto_bp)
+
+    return app
+
+
+# ================= 启动入口 =================
+
+# 1. 暴露全局 app 实例供 Gunicorn (Docker) 调用
+app = create_app()
+
+# 2. 安全执行系统初始化与定时任务启动（避免多线程并发冲突）
+with app.app_context():
+    try:
+        bootstrap(app)
+    except Exception as e:
+        db.session.rollback()
+        print("DB bootstrap delayed/failed:", e)
+
+    try:
+        # 3. 启动后台定时扫描引擎
+        start_scheduler(app)
+    except Exception as e:
+        print("Scheduler start error:", e)
+
+# 4. 兼容直接使用 python app.py 启动的本地开发模式
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=8000, debug=True)

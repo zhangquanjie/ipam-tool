@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="pagehead">
+    {% if mode=='pool' %}<h1>完整地址池管理</h1>{% else %}<h1>手工地址台账</h1>{% endif %}
+    <a class="btn" href="/ips/add">+ 新增台账记录</a>
+</div>
+<div class="card">
+    <form class="filters">
+        <input name="q" value="{{q}}" placeholder="搜索 IP/MAC/设备/VLAN/负责人/位置/用途">
+        <select name="status">
+            <option value="">全部状态</option>
+            {% for v,n in [('free','未使用'),('used','已使用'),('reserved','保留'),('offline','离线')] %}
+            <option value="{{v}}" {% if status==v %}selected{% endif %}>{{n}}</option>
+            {% endfor %}
+        </select>
+        <select name="subnet">
+            <option value="">全部网段</option>
+            {% for s in subnets %}
+            <option value="{{s.id}}" {% if sid|string==s.id|string %}selected{% endif %}>{{s.cidr}} {{s.name}}</option>
+            {% endfor %}
+        </select>
+        <button>筛选</button>
+    </form>
+</div>
+<form method="post" action="/ips/bulk-delete" onsubmit="return confirmBulk(this,'确认批量删除/清空选中的 {n} 条记录吗？')">
+    <div class="bulkbar">
+        {% if current_user.role=='admin' %}<button class="danger small">批量删除/清空</button>{% endif %}
+        <span class="muted">可勾选多条记录后统一处理</span>
+    </div>
+    <div class="card tablewrap">
+        <table>
+            <tr>
+                <th><input type="checkbox" onclick="toggleAll(this,'ids')"></th>
+                <th>IP</th><th>MAC</th><th>设备类型</th><th>所属VLAN</th><th>登录方式</th>
+                <th>登录端口</th><th>用户名</th><th>设备位置</th><th>负责人</th><th>用途</th>
+                <th>申请时间</th><th>状态</th><th>备注</th><th>操作</th>
+            </tr>
+            {% for x in items %}
+            <tr>
+                <td><input type="checkbox" name="ids" value="{{x.id}}"></td>
+                <td class="mono">{{x.ip}}</td>
+                <td class="mono">{{x.mac}}</td>
+                <td>{{x.device_type}}</td>
+                <td>{{x.vlan}}</td>
+                <td>{{x.login_method}}</td>
+                <td class="mono">{{x.login_ports}}</td>
+                <td>{{x.login_username}}</td>
+                <td>{{x.location}}</td>
+                <td>{{x.owner}}</td>
+                <td>{{x.purpose}}</td>
+                <td>{{x.application_time.strftime('%Y-%m-%d %H:%M') if x.application_time else ''}}</td>
+                <td><span class="badge {{x.status}}">{{ {'free':'未使用','used':'已使用','reserved':'保留','offline':'离线'}.get(x.status,x.status) }}</span></td>
+                <td title="{{x.note}}">{{x.note[:30]}}{{'…' if x.note|length > 30 else ''}}</td>
+                <td>
+                    <div class="actions">
+                        <button type="button" class="secondary small" data-copy="{{copy_ledger_text(x)|e}}" onclick="copyInfo(this)">一键复制</button>
+                        <a class="btn small" href="/ips/{{x.id}}/edit">编辑</a>
+                        {% if current_user.role=='admin' %}
+                        <button class="danger small" formaction="/ips/{{x.id}}/delete" formmethod="post" onclick="return confirm('确认删除/清空 {{x.ip}} 吗？')">删除</button>
+                        {% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+</form>
+<p class="muted">“一键复制”会复制该终端的完整台账信息，包括登录账号和已保存的密码，请仅发送给有权限的同事。</p>
+<div class="card pagebar">
+    共 {{total}} 条记录 
+    每页：
+    {% for n in sizes %}
+    <a class="btn small" href="?q={{q}}&status={{status}}&subnet={{sid}}&size={{n}}&page=1">{{n}}</a>
+    {% endfor %}
+     
+    第 {{page}} / {{pages if pages else 1}} 页
+    {% if page>1 %}<a class="btn small" href="?q={{q}}&status={{status}}&subnet={{sid}}&size={{size}}&page={{page-1}}">上一页</a>{% endif %}
+    {% if page<pages %}<a class="btn small" href="?q={{q}}&status={{status}}&subnet={{sid}}&size={{size}}&page={{page+1}}">下一页</a>{% endif %}
+</div>
+
+<script>
+// 1. 全选/全不选逻辑
+function toggleAll(source, name) {
+    let checkboxes = document.getElementsByName(name);
+    for(let i=0; i<checkboxes.length; i++) {
+        checkboxes[i].checked = source.checked;
+    }
+}
+
+// 2. 一键复制逻辑（HTTP/HTTPS 双路增强兼容版）
+function copyInfo(button) {
+    let textToCopy = button.getAttribute('data-copy');
+    
+    // 成功后的反馈动画
+    function showSuccess() {
+        let originalText = button.innerText;
+        button.innerText = '已复制！';
+        setTimeout(function() {
+            button.innerText = originalText;
+        }, 2000);
+    }
+
+    // 方案 A：尝试使用现代 Clipboard API (仅限 HTTPS 环境或 localhost)
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(textToCopy).then(showSuccess).catch(function() {
+            fallbackCopyTextToClipboard(textToCopy);
+        });
+    } else {
+        // 方案 B：内网 HTTP 环境，强制走传统兼容降级方案
+        fallbackCopyTextToClipboard(textToCopy);
+    }
+
+    // 传统隐藏文本域复制方案核心逻辑
+    function fallbackCopyTextToClipboard(text) {
+        let textArea = document.createElement("textarea");
+        textArea.value = text;
+        
+        // 防止页面跳动与滚动
+        textArea.style.top = "0";
+        textArea.style.left = "0";
+        textArea.style.position = "fixed";
+        textArea.style.opacity = "0";
+        
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+
+        try {
+            let successful = document.execCommand('copy');
+            if (successful) {
+                showSuccess();
+            } else {
+                alert('复制失败，请尝试手动复制。');
+            }
+        } catch (err) {
+            alert('当前浏览器环境完全不支持一键复制功能。');
+        }
+        
+        // 清理隐藏元素
+        document.body.removeChild(textArea);
+    }
+}
+</script>
+{% endblock %}

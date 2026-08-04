@@ -1,0 +1,9 @@
+Flask==3.1.1
+Flask-SQLAlchemy==3.1.1
+Flask-Login==0.6.3
+psycopg[binary]==3.2.9
+gunicorn==23.0.0
+cryptography==45.0.5
+paramiko==3.5.1
+pysnmp==7.1.27
+APScheduler==3.10.4

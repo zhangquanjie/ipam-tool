@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "admin"
+      POSTGRES_USER: "admin"
+      POSTGRES_PASSWORD: "admin123"
+    volumes:
+      - ipam_db:/var/lib/postgresql/data
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - db
+    ports:
+      - "8088:8000"
+    environment:
+      SECRET_KEY: "dd68597f78a823c54879e608f58d0b076cdd1c3fae4e25383c592f3136135239"
+      DATABASE_URL: "postgresql+psycopg://admin:admin123@db:5432/admin"
+      ADMIN_USERNAME: "admin"
+      ADMIN_PASSWORD: "admin123"
+    volumes:
+      - /Docker/IPAM/data:/app/data
+
+volumes:
+  ipam_db:

@@ -1,0 +1,168 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<div class="pagehead">
+    <h1>自动获取</h1>
+    {% if current_user.role=='admin' %}
+    <form method="post" action="/devices/scan-all">
+        <button>立即扫描全部核心</button>
+    </form>
+    {% endif %}
+</div>
+
+<div class="card">
+    <form class="filters">
+        <input name="q" value="{{q}}" placeholder="搜索 IP/MAC/VLAN/接口/网段">
+        <select name="device">
+            <option value="">全部核心</option>
+            {% for d in devices %}
+            <option value="{{d.id}}" {% if did|string==d.id|string %}selected{% endif %}>{{d.name}} {{d.host}}</option>
+            {% endfor %}
+        </select>
+        <label class="check">
+            <input type="checkbox" name="only_new" value="1" {% if only_new %}checked{% endif %}>仅看未入台账
+        </label>
+        <button>筛选</button>
+    </form>
+</div>
+
+<form id="autoBulkDelete" method="post" action="/auto/bulk-delete" onsubmit="return confirmBulk(this,'确认删除选中的 {n} 条自动获取记录吗？')">
+    <div class="bulkbar">
+        {% if current_user.role=='admin' %}
+        <button class="small" formaction="/auto/bulk-add-ledger" formmethod="post">批量加入台账</button>
+        <button class="danger small">批量删除</button>
+        {% endif %}
+        <span class="muted">删除自动获取记录不会删除历史接入记录和正式台账</span>
+    </div>
+
+    <div class="card tablewrap">
+        <table>
+            <tr>
+                <th><input type="checkbox" onclick="toggleAll(this,'ids')"></th>
+                <th>IP</th><th>MAC</th><th>VLAN</th><th>接口</th><th>网关</th><th>掩码</th>
+                <th>网段</th><th>来源核心</th><th>首次发现</th><th>最后发现</th><th>次数</th>
+                <th>状态</th><th>操作</th>
+            </tr>
+            {% for x in items %}
+            <tr>
+                <td><input type="checkbox" name="ids" value="{{x.id}}"></td>
+                <td class="mono">{{x.ip}}</td>
+                <td class="mono">{{x.mac}}</td>
+                <td>{{x.vlan}}</td>
+                <td>{{x.interface}}</td>
+                <td class="mono">{{x.gateway}}</td>
+                <td class="mono">{{x.netmask}}</td>
+                <td class="mono">{{x.cidr}}</td>
+                <td>{{x.device.name}}<br><span class="muted">{{x.device.host}}</span></td>
+                <td>{{x.first_seen.strftime('%m-%d %H:%M')}}</td>
+                <td>{{x.last_seen.strftime('%m-%d %H:%M')}}</td>
+                <td>{{x.seen_count}}</td>
+                <td>{{'已在台账' if x.is_in_ledger else '待确认'}}</td>
+                <td>
+                    <div class="actions">
+                        <button type="button" class="secondary small" data-copy="{{copy_discovery_text(x)|e}}" onclick="copyInfo(this)">一键复制</button>
+                        {% if not x.is_in_ledger %}
+                        <button type="button" class="small" onclick="singleAddLedger({{x.id}})">一键加入台账</button>
+                        {% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+</form>
+
+<p class="muted">自动获取区不会直接污染正式台账。确认后再“一键加入台账”；同一 IP/MAC 在不同核心发现会分别保留来源。</p>
+
+<div class="card pagination">
+    <div>
+        共 {{ pagination.total }} 条，每页：
+        {% for n in [10,30,50,100,200] %}
+        <a class="small {% if size==n %}active{% endif %}" href="{{ request.path }}?page=1&size={{n}}&q={{q}}&device={{did}}{% if days is defined %}&days={{days}}{% endif %}{% if only_new is defined and only_new %}&only_new=1{% endif %}">{{n}}</a>
+        {% endfor %}
+    </div>
+    <div>
+        {% if pagination.has_prev %}
+        <a href="{{ request.path }}?page={{pagination.prev_num}}&size={{size}}&q={{q}}&device={{did}}{% if days is defined %}&days={{days}}{% endif %}">上一页</a>
+        {% endif %}
+        
+        第 {{pagination.page}} / {{pagination.pages if pagination.pages else 1}} 页
+        
+        {% if pagination.has_next %}
+        <a href="{{ request.path }}?page={{pagination.next_num}}&size={{size}}&q={{q}}&device={{did}}{% if days is defined %}&days={{days}}{% endif %}">下一页</a>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+// 1. 一键加入台账逻辑
+function singleAddLedger(id){
+    fetch('/auto/'+id+'/add-ledger',{
+        method:'POST'
+    }).then(()=>location.reload());
+}
+
+// 2. 全选/全不选逻辑
+function toggleAll(source, name) {
+    let checkboxes = document.getElementsByName(name);
+    for(let i=0; i<checkboxes.length; i++) {
+        checkboxes[i].checked = source.checked;
+    }
+}
+
+// 3. 一键复制逻辑（HTTP/HTTPS 双路增强兼容版）
+function copyInfo(button) {
+    let textToCopy = button.getAttribute('data-copy');
+    
+    // 成功后的反馈动画
+    function showSuccess() {
+        let originalText = button.innerText;
+        button.innerText = '已复制！';
+        setTimeout(function() {
+            button.innerText = originalText;
+        }, 2000);
+    }
+
+    // 方案 A：尝试使用现代 Clipboard API (仅限 HTTPS 环境或 localhost)
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(textToCopy).then(showSuccess).catch(function() {
+            fallbackCopyTextToClipboard(textToCopy);
+        });
+    } else {
+        // 方案 B：内网 HTTP 环境，强制走传统兼容降级方案
+        fallbackCopyTextToClipboard(textToCopy);
+    }
+
+    // 传统隐藏文本域复制方案核心逻辑
+    function fallbackCopyTextToClipboard(text) {
+        let textArea = document.createElement("textarea");
+        textArea.value = text;
+        
+        // 防止页面跳动与滚动
+        textArea.style.top = "0";
+        textArea.style.left = "0";
+        textArea.style.position = "fixed";
+        textArea.style.opacity = "0";
+        
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+
+        try {
+            let successful = document.execCommand('copy');
+            if (successful) {
+                showSuccess();
+            } else {
+                alert('复制失败，请尝试手动复制。');
+            }
+        } catch (err) {
+            alert('当前浏览器环境完全不支持一键复制功能。');
+        }
+        
+        // 清理隐藏元素
+        document.body.removeChild(textArea);
+    }
+}
+</script>
+
+{% endblock %}
