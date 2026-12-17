@@ -118,3 +118,21 @@ class AppSetting(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     key = db.Column(db.String(64), unique=True, nullable=False)
     value = db.Column(db.String(255), default="")
+
+
+class NetworkEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    kind = db.Column(db.String(16), nullable=False, index=True)
+    ip = db.Column(db.String(64), nullable=False, index=True)
+    previous = db.Column(db.String(64), nullable=False)
+    mac = db.Column(db.String(64), nullable=False)
+    signature = db.Column(db.Text, nullable=False)
+    evidence = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, index=True)
+    last_seen = db.Column(db.DateTime, nullable=False)
+    occurrences = db.Column(db.Integer, nullable=False, default=1)
+    state = db.Column(db.String(16), nullable=False, default="open", index=True)
+    active = db.Column(db.Boolean, nullable=False, default=False)
+    handled_by = db.Column(db.String(64))
+    handled_at = db.Column(db.DateTime)
+    note = db.Column(db.String(255), default="")

@@ -27,7 +27,7 @@ def ip_key(value):
         return None
 
 
-def paginate(query, model, default=None, key="page"):
+def paginate(query, model, default=None, key="page", fallback=None):
     fields = {}
     for name in ("ip", "host", "cidr", "gateway"):
         if hasattr(model, name):
@@ -47,6 +47,8 @@ def paginate(query, model, default=None, key="page"):
             fields[name] = getattr(model, name)
     selected = request.args.get("sort_by")
     field = fields.get(selected, fields.get(default))
+    if field is None and fallback is not None:
+        query = query.order_by(fallback.nulls_last())
     if field is not None:
         if request.args.get("order", "desc" if not selected and default in ("last_seen", "discovered_at") else "asc") == "desc":
             field = field.desc()

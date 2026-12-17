@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from flask import abort, Blueprint, render_template, request, redirect, url_for, flash, send_file
 from flask_login import login_required
 from extensions import db
-from models import Subnet, IPAddress, AutoDiscovery
+from models import Subnet, IPAddress, AutoDiscovery, NetworkEvent
 from utils import log, encrypt_secret, decrypt_secret, admin_required
 
 ips_bp = Blueprint('ips', __name__)
@@ -141,15 +141,18 @@ def pool_manager():
     active = pools.filter_by(id=sid).first() if sid else None
     groups = paginate(pools, Subnet, "cidr", key="groups")
     p = None
+    conflicts = set()
     if active:
+        conflicts = {ip for (ip,) in db.session.query(NetworkEvent.ip).filter_by(active=True)}
         query = hosts(IPAddress.query.filter_by(subnet_id=sid), [active])
         if request.args.get("status") == "free":
-            query = query.filter(db.func.coalesce(IPAddress.mac, "") == "", IPAddress.ip != (active.gateway or ""))
+            query = query.filter(db.func.coalesce(IPAddress.mac, "") == "", IPAddress.ip != (active.gateway or ""),
+                                 IPAddress.ip.notin_(conflicts))
         p = paginate(filtered_ips(query), IPAddress, "ip")
     visible = list(groups.items)
     if active and active not in visible:
         visible.append(active)
-    return render_template("pool.html", groups=groups, active=active, pagination=p,
+    return render_template("pool.html", groups=groups, active=active, pagination=p, conflicts=conflicts,
                            capacities=subnet_capacities(visible) if visible else {})
 
 
@@ -186,9 +189,13 @@ def add_ip():
 @login_required
 def edit_ip(iid):
     item = db.get_or_404(IPAddress, iid)
+    matrix_page = request.args.get("matrix", type=int)
+    back = (url_for("monitor.matrix", sid=item.subnet_id, page=matrix_page)
+            if matrix_page and item.subnet.address_mode == "pool"
+            else url_for("ips.ips_list", subnet=item.subnet_id))
     if request.method == "POST": 
-        apply_ip_form(item); db.session.commit(); log("修改IP", item.ip); flash("保存成功", "success"); return redirect(url_for("ips.ips_list", subnet=item.subnet_id))
-    return render_template("ip_form.html", item=item, subnets=Subnet.query.order_by(Subnet.cidr).all(), password_value=decrypt_secret(item.login_password))
+        apply_ip_form(item); db.session.commit(); log("修改IP", item.ip); flash("保存成功", "success"); return redirect(back)
+    return render_template("ip_form.html", item=item, back=back, subnets=Subnet.query.order_by(Subnet.cidr).all(), password_value=decrypt_secret(item.login_password))
 
 @ips_bp.post("/ips/<int:iid>/delete")
 @login_required

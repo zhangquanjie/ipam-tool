@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% from 'lists.html' import pager, sort, keep with context %}
+{% block content %}
+<h1>长期离线分析</h1>
+{% if stale %}<div class="alert danger">{{ stale }} 台采集设备最近采集失败或超时，请先检查采集状态。</div>{% endif %}
+<section class="card">
+  <form class="filters" method="get">{{ keep() }}
+    <input name="q" placeholder="IP、MAC、设备、负责人" value="{{ q }}">
+    <select name="subnet"><option value="">全部网段</option>{% for s in subnets %}<option value="{{ s.id }}" {{ 'selected' if sid==s.id }}>{{ s.cidr }} · {{ s.name }}</option>{% endfor %}</select>
+    <input type="hidden" name="age" value="{{ group }}"><button>筛选</button>
+  </form>
+  <div class="monitor-stats">
+    {% for key, title in ages.items() %}
+      <a href="{{ link(age=key,page=1) }}" class="{{ 'chosen' if group==key }}"><b>{{ counts.get(key,0) }}</b>{{ title }}</a>
+    {% endfor %}
+  </div>
+  <div class="actions">
+    <a class="btn small {{ 'secondary' if group!='stale' }}" href="{{ link(age='stale',page=1) }}">至少 7 天未发现</a>
+    <a class="btn small {{ 'secondary' if group!='all' }}" href="{{ link(age='all',page=1) }}">全部登记终端</a>
+  </div>
+  <p class="muted">仅分析已用和离线地址，排除网关。按登记的 IP 和 MAC 匹配，未填 MAC 时按 IP 匹配。没有采集记录的终端单独列出。ARP 未发现不代表设备已停用，系统不会自动回收地址。</p>
+</section>
+<section class="card tablewrap">
+  <table>
+    <tr><th>{{ sort('ip','IP') }}</th><th>{{ sort('mac','MAC') }}</th><th>设备名称</th><th>负责人</th><th>最后发现（UTC）</th><th>未发现时长</th><th>建议</th><th>操作</th></tr>
+    {% for x in pagination.items %}
+    {% set stamp=stamps.get(x.id) %}{% set days=(now-stamp).days if stamp else none %}
+    <tr><td class="mono">{{ x.ip }}</td><td class="mono">{{ x.mac or '—' }}</td><td>{{ x.device_name or x.hostname }}</td><td>{{ x.owner }}</td>
+    <td>{{ stamp.strftime('%Y-%m-%d %H:%M') if stamp else '无采集记录' }}</td>
+    <td>{{ (days|string ~ ' 天') if days else ('不足 1 天' if stamp else '未知') }}</td>
+    <td>{{ '核实采集范围' if not stamp else ('核实后评估回收' if days>=90 else '联系负责人核查' if days>=30 else '关注离线原因' if days>=7 else '持续观察' if days else '近期活跃') }}</td>
+    <td><a href="{{ url_for('auto.history',q=x.ip) }}">历史</a>　<a href="{{ url_for('ips.edit_ip',iid=x.id) }}">编辑</a></td></tr>
+    {% else %}<tr><td colspan="8">当前筛选条件下没有记录。</td></tr>{% endfor %}
+  </table>
+  {{ pager(pagination) }}
+</section>
+{% endblock %}

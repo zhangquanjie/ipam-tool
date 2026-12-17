@@ -23,11 +23,11 @@
         <label class="check">
             <input type="checkbox" name="only_new" value="1" {% if only_new %}checked{% endif %}>仅看未入台账
         </label>
-        
+
         <!-- 保留排序状态 -->
         <input type="hidden" name="sort_by" value="{{ sort_by }}">
         <input type="hidden" name="order" value="{{ order }}">
-        
+
         <button type="submit">筛选</button>
     </form>
 </div>
@@ -45,7 +45,7 @@
         <table>
             <tr>
                 <th><input type="checkbox" onclick="toggleAll(this,'ids')"></th>
-                
+
                 <th>{{ sort('ip','IP') }}</th><th>{{ sort('mac','MAC') }}</th><th>VLAN</th><th>接口</th><th>网关</th><th>掩码</th>
                 <th>网段</th><th>来源核心</th><th>首次发现</th><th>{{ sort('last_seen','最后发现') }}</th>
                 <th>次数</th><th>状态</th><th>操作</th>
@@ -100,7 +100,7 @@ function singleAddLedger(id){
 // 2. 一键复制逻辑
 function copyInfo(button) {
     let textToCopy = button.getAttribute('data-copy');
-    
+
     function showSuccess() {
         let originalText = button.innerText;
         button.innerText = '已复制！';
@@ -124,7 +124,7 @@ function copyInfo(button) {
         textArea.style.left = "0";
         textArea.style.position = "fixed";
         textArea.style.opacity = "0";
-        
+
         document.body.appendChild(textArea);
         textArea.focus();
         textArea.select();
@@ -139,7 +139,7 @@ function copyInfo(button) {
         } catch (err) {
             alert('当前浏览器环境完全不支持一键复制功能。');
         }
-        
+
         document.body.removeChild(textArea);
     }
 }

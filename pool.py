@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from ipaddress import ip_network
 
 from extensions import db
-from models import IPAddress, Subnet, AutoDiscovery
+from models import IPAddress, Subnet, AutoDiscovery, NetworkEvent
 
 
 def boundaries(pools):
@@ -29,6 +29,8 @@ def sync_pool(subnet=None, observed=None):
             AutoDiscovery.last_seen >= datetime.utcnow() - timedelta(days=30)
         ).order_by(AutoDiscovery.last_seen, AutoDiscovery.id)
         observed = dict(recent.all())
+        for (ip,) in db.session.query(NetworkEvent.ip).filter_by(active=True):
+            observed.pop(ip, None)
     if not observed:
         return 0
     query = IPAddress.query.filter(IPAddress.subnet_id.in_([s.id for s in pools]),

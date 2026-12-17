@@ -699,3 +699,33 @@ body[data-theme] .stat {
   .capacity-dashboard, .plot-row { grid-template-columns:1fr; gap:12px; }
   .pool-title .address-meter { max-width:none; flex-basis:100%; }
 }
+
+.version-tag { font-size:12px; color:#a5f3fc; font-weight:500; }
+.pool-choice { display:flex; align-items:center; gap:18px; }
+.pool-choice .pool-title { flex:1; min-width:0; }
+.view-switch { margin-bottom:16px; }
+.map-legend, .map-legend span { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.map-legend { gap:18px; font-size:14px; }
+.map-legend i { width:14px; height:14px; border-radius:4px; }
+.map-focus { background:#6495ed14; padding:12px; border-radius:8px; font-size:14px; margin-bottom:10px; overflow-wrap:anywhere; position:sticky; top:70px; backdrop-filter:blur(16px); z-index:2; }
+.address-grid { display:grid; grid-template-columns:repeat(16,minmax(0,1fr)); gap:5px; }
+.address-tile { display:grid; place-items:center; border-radius:6px; height:clamp(28px,3.2vw,52px); font:600 13px monospace; text-decoration:none; }
+.address-tile[href]:is(:focus,:hover) { outline:3px solid #0ea5e9; outline-offset:1px; transform:scale(1.05); }
+.tile-free { background:#bbf7d0; color:#14532d; }
+.tile-used { background:#2563bc; color:white; }
+.tile-reserved { background:#7547ba; color:white; }
+.tile-idle { background:#fed7aa; color:#7c2d12; }
+.tile-conflict { background:#be123c; color:white; }
+.tile-seen { background:#0e7490; color:white; }
+.tile-empty,.tile-unknown { background:#94a3b844; color:inherit; }
+.monitor-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:12px; margin:16px 0; }
+.monitor-stats a { color:inherit; padding:14px; background:#94a3b812; border:1px solid #94a3b844; border-radius:10px; text-decoration:none; font-size:14px; }
+.monitor-stats a.chosen,.monitor-stats a:hover { border-color:#3b82f6; background:#3b82f614; }
+.monitor-stats b { display:block; font-size:24px; margin-bottom:4px; }
+.event-conflict { color:#dc3545; }
+.event-change { color:#b96b11; }
+@media(max-width:780px) {
+  .address-grid { grid-template-columns:repeat(8,minmax(0,1fr)); gap:3px; }
+  .address-tile { font-size:11px; }
+  .map-focus { top:0; }
+}

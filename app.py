@@ -131,6 +131,8 @@ def create_app():
     # 插上业务板卡 (注册蓝图)
     from routes.lists import link
     app.jinja_env.globals["link"] = link
+    from routes.monitor import monitor_bp
+    app.register_blueprint(monitor_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(system_bp)
     app.register_blueprint(ips_bp)

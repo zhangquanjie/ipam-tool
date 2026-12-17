@@ -54,6 +54,10 @@ def log(action, detail=""):
     detail = str(detail)[:500]
     db.session.add(AuditLog(username=operator, action=action, detail=detail))
     db.session.commit()
+    return forward_audit(operator, action, detail)
+
+
+def forward_audit(operator, action, detail):
     host = setting("syslog_host", "")
     if not host:
         return False

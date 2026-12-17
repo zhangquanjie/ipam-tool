@@ -8,6 +8,11 @@
   <div class="stat" style="border-top:3px solid {{ color }}"><b>{{ '{:,}'.format(n) }}</b><span>{{ label }}</span></div>
   {% endfor %}
 </div>
+<div class="monitor-stats">
+  <a href="{{ url_for('monitor.events',kind='conflict') }}"><b class="event-conflict">{{ events.get('conflict',0) }}</b>待处理 · 疑似 IP 冲突 ›</a>
+  <a href="{{ url_for('monitor.events',kind='change') }}"><b class="event-change">{{ events.get('change',0) }}</b>待处理 · MAC 变化 ›</a>
+  <a href="{{ url_for('monitor.offline') }}"><b>{{ idle }}</b>至少 7 天未发现 ›</a>
+</div>
 <section class="card">
   <h2>全部网段 · 地址余量</h2>
   {% if chart.total %}

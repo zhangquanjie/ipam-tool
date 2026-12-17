@@ -16,7 +16,7 @@
 <label>用途<input name="purpose" value="{{item.purpose if item else ''}}"></label>
 <label>申请时间<input type="datetime-local" name="application_time" value="{{item.application_time.strftime('%Y-%m-%dT%H:%M') if item and item.application_time else ''}}"></label>
 <label class="wide">备注<textarea name="note">{{item.note if item else ''}}</textarea></label>
-<div class="wide form-actions"><button>保存</button><a class="btn secondary" href="/ips">返回</a></div>
+<div class="wide form-actions"><button>保存</button><a class="btn secondary" href="{{ back or url_for('ips.ips_list') }}">返回</a></div>
 </form></div>
 <script>function togglePwd(){const x=document.getElementById('login_password');x.type=x.type==='password'?'text':'password';}</script>
 {% endblock %}

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from ipaddress import ip_address, ip_network
 
 from extensions import db
-from models import AccessHistory, AutoDiscovery, IPAddress
+from models import AccessHistory, AutoDiscovery, IPAddress, NetworkEvent
 
 
 class Capacity:
@@ -84,11 +84,12 @@ def subnet_capacities(subnets):
 
     # IPs are globally unique in the ledger, including overlapping subnets.
     occupied = set(seen)
-    for (raw,) in db.session.query(IPAddress.ip).filter(IPAddress.status != "free"):
+    unavailable = db.session.query(IPAddress.ip).filter(IPAddress.status != "free").union_all(
+        db.session.query(NetworkEvent.ip).filter_by(active=True))
+    for (raw,) in unavailable:
         try:
             occupied.add(ip_address(raw))
         except ValueError:
             continue
     index = {v: sorted(addr for addr in occupied if addr.version == v) for v in (4, 6)}
     return {s.id: Capacity(s, index[ip_network(s.cidr, strict=False).version], seen) for s in subnets}
-

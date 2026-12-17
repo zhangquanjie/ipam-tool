@@ -1,3 +1,4 @@
+from .monitor import dashboard_counts
 from ipaddress import ip_address
 import secrets
 from flask import session, abort
@@ -10,7 +11,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required
 from sqlalchemy import text  # 必须引入这个来执行原生 SQL
 from extensions import db
-from models import IPAddress, AutoDiscovery, Subnet, AuditLog
+from models import IPAddress, AutoDiscovery, Subnet, AuditLog, NetworkEvent
 from utils import log, setting, set_setting, admin_required
 
 system_bp = Blueprint('system', __name__)
@@ -22,7 +23,8 @@ def index():
     total = query.count()
     p = paginate(Subnet.query, Subnet, "cidr")
     used = query.filter_by(status="used").count()
-    free = query.join(Subnet).filter(Subnet.address_mode == "pool", IPAddress.status == "free").count()
+    free = query.join(Subnet).filter(Subnet.address_mode == "pool", IPAddress.status == "free",
+        IPAddress.ip.notin_(db.select(NetworkEvent.ip).filter_by(active=True))).count()
     chart = paginate(Subnet.query, Subnet, "cidr", key="chart")
     included = Subnet.query.all()
     caps = subnet_capacities(included)
@@ -30,7 +32,8 @@ def index():
     remaining = sum(caps[s.id].free for s in included)
     auto_total = AutoDiscovery.query.count()
     recent = AutoDiscovery.query.filter(AutoDiscovery.last_seen >= datetime.utcnow()-timedelta(hours=24)).count()
-    return render_template("index.html", caps=caps, capacity=capacity, remaining=remaining,
+    events, idle = dashboard_counts()
+    return render_template("index.html", events=events, idle=idle, caps=caps, capacity=capacity, remaining=remaining,
                            chart=chart, total=total, used=used, free=free, auto_total=auto_total, recent=recent, subnets=p.items, pagination=p)
 
 @system_bp.route("/settings", methods=["GET", "POST"])

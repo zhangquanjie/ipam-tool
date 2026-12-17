@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% from 'meter.html' import meter %}
+{% block content %}
+<div class="pagehead"><h1>{{ subnet.name }} · {{ subnet.cidr }}</h1>
+<a class="btn secondary" href="{{ url_for('ips.pool_manager',subnet=subnet.id) }}">返回列表视图</a></div>
+<section class="card">
+  <div class="pagehead"><h2>地址矩阵</h2><span class="mono">{{ first }} — {{ last }}</span></div>
+  <a class="pool-meter" href="{{ url_for('ips.available_ips',sid=subnet.id) }}">{{ meter(cap) }}</a>
+  <div class="map-legend">
+    {% for k,title in colors.items() if k in counts %}<span><i class="tile-{{ k }}"></i>{{ title }} {{ counts[k] }}</span>{% endfor %}
+  </div>
+  <p class="muted">图例统计当前区间。悬停或用键盘聚焦查看详情，点击编辑。灰色空格为网络和广播地址。长期未发现指至少 7 天没有匹配记录。</p>
+  <div class="map-focus" id="inspect" aria-live="polite">选择方格查看 IP、MAC、设备、负责人和最后发现时间。</div>
+  <div class="address-grid">
+    {% for cell in cells %}
+      {% if cell %}
+        {% set x=cell.item %}
+        {% set detail=cell.ip ~ ' · ' ~ colors[cell.kind] ~ ' · MAC ' ~ (x.mac or '—') ~ ' · ' ~ (x.device_name or x.hostname or '设备未登记') ~ ' · ' ~ (x.owner or '负责人未登记') ~ ' · 最后发现 ' ~ (cell.stamp.strftime('%Y-%m-%d %H:%M UTC') if cell.stamp else '无记录') %}
+        <a class="address-tile tile-{{ cell.kind }}" title="{{ detail }}" aria-label="{{ detail }}"
+           {% if x %}href="{{ url_for('ips.edit_ip', iid=x.id, matrix=page) }}"{% endif %}>{{ cell.label }}</a>
+      {% else %}<span class="address-tile tile-empty" aria-hidden="true"></span>{% endif %}
+    {% endfor %}
+  </div>
+  <div class="list-pages">
+    {% if page>1 %}<a href="?page={{ page-1 }}">上一区间</a>{% endif %}
+    {% if pages>1 %}<form method="get">第 <input type="number" min="1" max="{{ pages }}" name="page" value="{{ page }}"> / {{ pages }} 区 <button class="small">跳转</button></form>{% endif %}
+    {% if page<pages %}<a href="?page={{ page+1 }}">下一区间</a>{% endif %}
+    {% if counts.get('conflict') %}<a href="{{ url_for('monitor.events',kind='conflict',state='all') }}">查看冲突明细</a>{% endif %}
+    <a href="{{ url_for('monitor.offline',subnet=subnet.id) }}">分析本网段离线地址</a>
+  </div>
+</section>
+<script>
+const grid = document.querySelector('.address-grid');
+for (const name of ['mouseover','focusin']) {
+    grid.addEventListener(name, e => {
+        if(e.target.title) document.getElementById('inspect').textContent=e.target.title;
+    });
+}
+</script>
+{% endblock %}

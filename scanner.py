@@ -10,7 +10,8 @@ from flask import current_app
 # 引入我们刚才建好的基础组件
 from extensions import db
 from models import NetworkDevice, AutoDiscovery, AccessHistory, IPAddress
-from utils import decrypt_secret, setting, log
+from utils import decrypt_secret, setting, log, forward_audit
+from monitoring import analyze_scan, valid_mac
 from pool import sync_pool
 
 # -------------------------- 基础解析工具 --------------------------
@@ -209,12 +210,17 @@ def collect_snmpv3(device):
 def save_discovery(device, rows, method):
     now = datetime.utcnow()
     added = 0
-    observed = {}
+    batch = {}
+    for row in rows:
+        mac = normalize_mac(row.get("mac", ""))
+        if row.get("ip") and valid_mac(mac):
+            source = f"{device.host} {row.get('interface', '')} VLAN {row.get('vlan', '')}"
+            batch.setdefault(row["ip"], {})[mac] = source
+    observed, notices = analyze_scan(device, batch, now)
     history_count = 0
     for r in rows:
         ip, mac = r.get("ip", ""), normalize_mac(r.get("mac", ""))
         if not ip or not mac: continue
-        observed[ip] = mac
         d = AutoDiscovery.query.filter_by(device_id=device.id, ip=ip, mac=mac).first()
         if not d:
             d = AutoDiscovery(device_id=device.id, ip=ip, mac=mac, first_seen=now, seen_count=0)
@@ -239,6 +245,8 @@ def save_discovery(device, rows, method):
     cutoff = now - timedelta(days=30)
     AccessHistory.query.filter(AccessHistory.discovered_at < cutoff).delete(synchronize_session=False)
     db.session.commit()
+    for action, detail in notices:
+        forward_audit("system", action, detail)
     return added, history_count, bound
 
 def scan_device(device_id, app=None):
