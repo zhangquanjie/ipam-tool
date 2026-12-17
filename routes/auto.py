@@ -1,11 +1,12 @@
+from .lists import paginate, size
 import ipaddress
 from datetime import datetime, timedelta
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import abort, Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required
 from extensions import db
 from models import NetworkDevice, AutoDiscovery, AccessHistory, IPAddress, Subnet
 from utils import log, encrypt_secret, admin_required
-from scanner import scan_device # 导入扫描引擎
+from scanner import scan_device
 
 auto_bp = Blueprint('auto', __name__)
 
@@ -23,7 +24,35 @@ def devices():
             d.ssh_password = encrypt_secret(request.form.get("ssh_password","")); d.snmp_community = encrypt_secret(request.form.get("snmp_community","")); d.snmp_auth_key = encrypt_secret(request.form.get("snmp_auth_key","")); d.snmp_priv_key = encrypt_secret(request.form.get("snmp_priv_key",""))
             db.session.add(d); db.session.commit(); log("新增采集设备", f"{d.name} {d.host}"); flash("设备已添加", "success")
         except Exception as e: db.session.rollback(); flash(str(e), "danger")
-    return render_template("devices.html", devices=NetworkDevice.query.order_by(NetworkDevice.id).all())
+    p = paginate(NetworkDevice.query, NetworkDevice)
+    # save_discovery assigns the same first_seen timestamp to all new pairs in a scan.
+    latest = db.session.query(
+        AutoDiscovery.device_id.label("did"), db.func.max(AutoDiscovery.first_seen).label("stamp")
+    ).filter(AutoDiscovery.device_id.in_([d.id for d in p.items])).group_by(AutoDiscovery.device_id).subquery()
+    batches = db.session.query(latest.c.did, latest.c.stamp, db.func.count(AutoDiscovery.id).label("n")).join(
+        AutoDiscovery, db.and_(AutoDiscovery.device_id == latest.c.did, AutoDiscovery.first_seen == latest.c.stamp)
+    ).group_by(latest.c.did, latest.c.stamp)
+    return render_template("devices.html", devices=p.items, pagination=p, batches={b.did: b for b in batches})
+
+
+@auto_bp.get("/devices/<int:did>/additions")
+@login_required
+@admin_required
+def additions(did):
+    device = db.get_or_404(NetworkDevice, did)
+    records = AutoDiscovery.query.filter_by(device_id=did)
+    stamp = AutoDiscovery.first_seen
+    try:
+        selected = datetime.fromisoformat(request.args.get("batch", ""))
+    except ValueError:
+        abort(404)
+    if selected.tzinfo:
+        abort(404)
+    p = paginate(records.filter(stamp == selected), AutoDiscovery, "ip")
+    older = records.filter(stamp < selected).with_entities(db.func.max(stamp)).scalar()
+    newer = records.filter(stamp > selected).with_entities(db.func.min(stamp)).scalar()
+    return render_template("additions.html", device=device, selected=selected, pagination=p,
+                           older=older, newer=newer)
 
 @auto_bp.route("/devices/<int:did>/edit", methods=["GET","POST"])
 @login_required
@@ -43,7 +72,7 @@ def edit_device(did):
 @login_required
 @admin_required
 def scan_one(did):
-    ok, msg = scan_device(did); log("扫描设备", f"{did}: {msg}"); flash(msg, "success" if ok else "danger"); return redirect(url_for("auto.devices"))
+    ok, msg = scan_device(did); flash(msg, "success" if ok else "danger"); return redirect(url_for("auto.devices"))
 
 @auto_bp.post("/devices/scan-all")
 @login_required
@@ -52,7 +81,7 @@ def scan_all():
     results = []
     for d in NetworkDevice.query.filter_by(enabled=True).all():
         ok, msg = scan_device(d.id); results.append(f"{d.name}: {msg}")
-    log("扫描全部设备", " | ".join(results)[:500]); flash("；".join(results), "success"); return redirect(url_for("auto.auto_discovery"))
+    log("扫描全部设备", f"共 {len(results)} 台"); flash("；".join(results), "success"); return redirect(url_for("auto.auto_discovery"))
 
 @auto_bp.post("/devices/scan-selected")
 @login_required
@@ -62,6 +91,7 @@ def scan_selected():
     if not ids: flash("请先勾选设备", "danger"); return redirect(url_for("auto.devices"))
     result = []
     for did in ids: ok, msg = scan_device(did); result.append(msg)
+    log("扫描选定设备", f"共 {len(ids)} 台")
     flash("；".join(result), "success"); return redirect(url_for("auto.devices"))
 
 @auto_bp.post("/devices/<int:did>/delete")
@@ -90,41 +120,97 @@ def bulk_delete_devices():
 @auto_bp.route("/auto")
 @login_required
 def auto_discovery():
-    q = request.args.get("q", "").strip(); did = request.args.get("device", ""); only_new = request.args.get("only_new", "")=="1"
+    q = request.args.get("q", "").strip()
+    did = request.args.get("device", "")
+    only_new = request.args.get("only_new", "") == "1"
+
+    # 获取排序参数，默认按 last_seen 降序
+    sort_by = request.args.get("sort_by", "last_seen")
+    order = request.args.get("order", "desc")
+
     query = AutoDiscovery.query
     if q:
-        like = f"%{q}%"; query = query.filter(db.or_(AutoDiscovery.ip.ilike(like), AutoDiscovery.mac.ilike(like), AutoDiscovery.vlan.ilike(like), AutoDiscovery.interface.ilike(like), AutoDiscovery.cidr.ilike(like)))
-    if did.isdigit(): query = query.filter_by(device_id=int(did))
-    if only_new: query = query.filter_by(is_in_ledger=False)
-    page = int(request.args.get("page", 1)); size = int(request.args.get("size", 30))
-    size = size if size in [10,30,50,100,200] else 30
-    pagination = query.order_by(AutoDiscovery.last_seen.desc()).paginate(page=page, per_page=size, error_out=False)
-    return render_template("auto.html", items=pagination.items, pagination=pagination, size=size, devices=NetworkDevice.query.order_by(NetworkDevice.name).all(), q=q, did=did, only_new=only_new)
+        like = f"%{q}%"
+        query = query.filter(db.or_(AutoDiscovery.ip.ilike(like), AutoDiscovery.mac.ilike(like), AutoDiscovery.vlan.ilike(like), AutoDiscovery.interface.ilike(like), AutoDiscovery.cidr.ilike(like)))
+    if did.isdigit():
+        query = query.filter_by(device_id=int(did))
+    if only_new:
+        query = query.filter_by(is_in_ledger=False)
+
+    pagination = paginate(query, AutoDiscovery, "last_seen")
+    items = pagination.items
+    return render_template(
+        "auto.html",
+        items=items,
+        pagination=pagination,
+        size=size(),
+        devices=NetworkDevice.query.order_by(NetworkDevice.name).all(),
+        q=q, did=did, only_new=only_new,
+        sort_by=sort_by, order=order  # 把排序参数传给前端
+    )
 
 @auto_bp.post("/auto/<int:aid>/add-ledger")
 @login_required
 def auto_add_ledger(aid):
     d = db.get_or_404(AutoDiscovery, aid)
+    if IPAddress.query.join(Subnet).filter(IPAddress.ip==d.ip, Subnet.address_mode=="pool").first():
+        flash("地址池 IP 由 ARP 自动同步", "success")
+        return redirect(url_for("auto.auto_discovery"))
     try:
-        existing = IPAddress.query.filter_by(ip=d.ip).first()
-        if existing:
-            if not existing.mac: existing.mac = d.mac
-            if not existing.vlan: existing.vlan = d.vlan
-            existing.status = "used"; d.is_in_ledger = True; db.session.commit(); flash("IP 已在台账中，已补充信息", "success"); return redirect(url_for("auto.auto_discovery"))
         subnet = None
         for s in Subnet.query.all():
             try:
-                if ipaddress.ip_address(d.ip) in ipaddress.ip_network(s.cidr, strict=False): subnet = s; break
-            except Exception: pass
+                if ipaddress.ip_address(d.ip) in ipaddress.ip_network(s.cidr, strict=False):
+                    subnet = s
+                    break
+            except Exception:
+                pass
+
         if not subnet and d.cidr:
             subnet = Subnet.query.filter_by(cidr=d.cidr).first()
             if not subnet:
-                subnet = Subnet(name=f"自动发现 VLAN {d.vlan}" if d.vlan else "自动发现网段", cidr=d.cidr, vlan=d.vlan, gateway=d.gateway, location=d.device.location, address_mode="manual", description=f"由 {d.device.name} 自动发现")
-                db.session.add(subnet); db.session.flush()
-        if not subnet: raise ValueError("无法确定所属网段。请先创建包含该 IP 的网段。")
-        item = IPAddress(subnet_id=subnet.id, ip=d.ip, status="used", mac=d.mac, vlan=d.vlan or subnet.vlan, location=d.device.location, note=f"由 {d.device.name} 自动发现；接口 {d.interface}")
-        db.session.add(item); d.is_in_ledger = True; db.session.commit(); log("自动加入台账", f"{d.ip}"); flash("已加入正式台账", "success")
-    except Exception as e: db.session.rollback(); flash(str(e), "danger")
+                subnet = Subnet(auto_created=True, name=f"自动发现 VLAN {d.vlan}" if d.vlan else "自动发现网段", cidr=d.cidr, vlan=d.vlan, gateway=d.gateway, location=d.device.location, address_mode="manual", description=f"由 {d.device.name} 自动发现")
+                db.session.add(subnet)
+                db.session.flush()
+
+        if not subnet:
+            raise ValueError("无法确定所属网段。请先创建包含该 IP 的网段。")
+
+        existing = IPAddress.query.filter_by(ip=d.ip).first()
+        if existing:
+            existing.subnet_id = subnet.id
+            existing.status = "used"
+            if not existing.mac: existing.mac = d.mac
+            if not existing.vlan: existing.vlan = d.vlan
+            if not existing.location: existing.location = d.device.location
+            if not existing.note:
+                existing.note = f"由 {d.device.name} 自动发现；接口 {d.interface}"
+            d.is_in_ledger = True
+            db.session.commit()
+            log("更新台账", d.ip)
+            flash("IP 已存在于台账中，已成功关联并更新信息", "success")
+            return redirect(url_for("auto.auto_discovery"))
+
+        item = IPAddress(
+            subnet_id=subnet.id,
+            ip=d.ip,
+            status="used",
+            mac=d.mac,
+            vlan=d.vlan or subnet.vlan,
+            location=d.device.location,
+            note=f"由 {d.device.name} 自动发现；接口 {d.interface}"
+        )
+        db.session.add(item)
+        d.is_in_ledger = True
+        db.session.commit()
+
+        log("自动加入台账", f"{d.ip}")
+        flash("已成功加入正式台账并可自由编辑", "success")
+
+    except Exception as e:
+        db.session.rollback()
+        flash(str(e), "danger")
+
     return redirect(url_for("auto.auto_discovery"))
 
 @auto_bp.post("/auto/bulk-add-ledger")
@@ -132,25 +218,58 @@ def auto_add_ledger(aid):
 @admin_required
 def bulk_add_ledger():
     ids = [int(x) for x in request.form.getlist("ids") if x.isdigit()]
-    if not ids: flash("请先勾选记录", "danger"); return redirect(url_for("auto.auto_discovery"))
+    if not ids:
+        flash("请先勾选记录", "danger")
+        return redirect(url_for("auto.auto_discovery"))
+
     success = 0
     for aid in ids:
         d = AutoDiscovery.query.get(aid)
-        if not d or d.is_in_ledger: continue
+        if not d or d.is_in_ledger or IPAddress.query.join(Subnet).filter(IPAddress.ip==d.ip, Subnet.address_mode=="pool").first():
+            continue
         try:
             subnet = None
             for s in Subnet.query.all():
                 try:
-                    if ipaddress.ip_address(d.ip) in ipaddress.ip_network(s.cidr, strict=False): subnet = s; break
-                except Exception: pass
+                    if ipaddress.ip_address(d.ip) in ipaddress.ip_network(s.cidr, strict=False):
+                        subnet = s
+                        break
+                except Exception:
+                    pass
+
             if not subnet and d.cidr:
-                subnet = Subnet(name=f"自动发现 VLAN {d.vlan}" if d.vlan else "自动发现网段", cidr=d.cidr, vlan=d.vlan, gateway=d.gateway, location=d.device.location, address_mode="manual", description=f"由 {d.device.name} 自动发现")
-                db.session.add(subnet); db.session.flush()
+                subnet = Subnet.query.filter_by(cidr=d.cidr).first()
+                if not subnet:
+                    subnet = Subnet(auto_created=True, name=f"自动发现 VLAN {d.vlan}" if d.vlan else "自动发现网段", cidr=d.cidr, vlan=d.vlan, gateway=d.gateway, location=d.device.location, address_mode="manual", description=f"由 {d.device.name} 自动发现")
+                    db.session.add(subnet)
+                    db.session.flush()
+
             if subnet:
-                item = IPAddress(subnet_id=subnet.id, ip=d.ip, status="used", mac=d.mac, vlan=d.vlan or subnet.vlan, location=d.device.location, note=f"由 {d.device.name} 自动发现；接口 {d.interface}")
-                db.session.add(item); d.is_in_ledger = True; success += 1
-        except Exception: db.session.rollback()
-    db.session.commit(); log("批量自动加入台账", f"共 {success} 条"); flash(f"成功加入 {success} 条", "success")
+                existing = IPAddress.query.filter_by(ip=d.ip).first()
+                if existing:
+                    existing.subnet_id = subnet.id
+                    existing.status = "used"
+                    if not existing.mac: existing.mac = d.mac
+                    if not existing.vlan: existing.vlan = d.vlan
+                else:
+                    item = IPAddress(
+                        subnet_id=subnet.id,
+                        ip=d.ip,
+                        status="used",
+                        mac=d.mac,
+                        vlan=d.vlan or subnet.vlan,
+                        location=d.device.location,
+                        note=f"由 {d.device.name} 自动发现；接口 {d.interface}"
+                    )
+                    db.session.add(item)
+                d.is_in_ledger = True
+                success += 1
+        except Exception:
+            db.session.rollback()
+
+    db.session.commit()
+    log("批量自动加入台账", f"共 {success} 条")
+    flash(f"成功加入正式台账 {success} 条", "success")
     return redirect(url_for("auto.auto_discovery"))
 
 @auto_bp.post("/auto/bulk-delete")
@@ -173,10 +292,8 @@ def history():
     if q:
         like = f"%{q}%"; query = query.filter(db.or_(AccessHistory.ip.ilike(like), AccessHistory.mac.ilike(like), AccessHistory.vlan.ilike(like), AccessHistory.interface.ilike(like)))
     if did.isdigit(): query = query.filter_by(device_id=int(did))
-    page = int(request.args.get("page", 1)); size = int(request.args.get("size", 30))
-    size = size if size in [10,30,50,100,200] else 30
-    pagination = query.order_by(AccessHistory.discovered_at.desc()).paginate(page=page, per_page=size, error_out=False)
-    return render_template("history.html", items=pagination.items, pagination=pagination, size=size, devices=NetworkDevice.query.order_by(NetworkDevice.name).all(), q=q, did=did, days=days)
+    pagination = paginate(query, AccessHistory, "discovered_at")
+    return render_template("history.html", items=pagination.items, pagination=pagination, size=size(), devices=NetworkDevice.query.order_by(NetworkDevice.name).all(), q=q, did=did, days=days)
 
 @auto_bp.post("/history/bulk-delete")
 @login_required

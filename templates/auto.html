@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'lists.html' import pager, sort, keep with context %}
 {% block content %}
 
 <div class="pagehead">
@@ -11,7 +12,7 @@
 </div>
 
 <div class="card">
-    <form class="filters">
+    <form class="filters" method="get"><input type="hidden" name="size" value="{{size}}">
         <input name="q" value="{{q}}" placeholder="搜索 IP/MAC/VLAN/接口/网段">
         <select name="device">
             <option value="">全部核心</option>
@@ -22,7 +23,12 @@
         <label class="check">
             <input type="checkbox" name="only_new" value="1" {% if only_new %}checked{% endif %}>仅看未入台账
         </label>
-        <button>筛选</button>
+        
+        <!-- 保留排序状态 -->
+        <input type="hidden" name="sort_by" value="{{ sort_by }}">
+        <input type="hidden" name="order" value="{{ order }}">
+        
+        <button type="submit">筛选</button>
     </form>
 </div>
 
@@ -39,9 +45,10 @@
         <table>
             <tr>
                 <th><input type="checkbox" onclick="toggleAll(this,'ids')"></th>
-                <th>IP</th><th>MAC</th><th>VLAN</th><th>接口</th><th>网关</th><th>掩码</th>
-                <th>网段</th><th>来源核心</th><th>首次发现</th><th>最后发现</th><th>次数</th>
-                <th>状态</th><th>操作</th>
+                
+                <th>{{ sort('ip','IP') }}</th><th>{{ sort('mac','MAC') }}</th><th>VLAN</th><th>接口</th><th>网关</th><th>掩码</th>
+                <th>网段</th><th>来源核心</th><th>首次发现</th><th>{{ sort('last_seen','最后发现') }}</th>
+                <th>次数</th><th>状态</th><th>操作</th>
             </tr>
             {% for x in items %}
             <tr>
@@ -57,7 +64,13 @@
                 <td>{{x.first_seen.strftime('%m-%d %H:%M')}}</td>
                 <td>{{x.last_seen.strftime('%m-%d %H:%M')}}</td>
                 <td>{{x.seen_count}}</td>
-                <td>{{'已在台账' if x.is_in_ledger else '待确认'}}</td>
+                <td>
+                    {% if x.is_in_ledger %}
+                        <span class="badge used">已在台账</span>
+                    {% else %}
+                        <span class="badge free">待确认</span>
+                    {% endif %}
+                </td>
                 <td>
                     <div class="actions">
                         <button type="button" class="secondary small" data-copy="{{copy_discovery_text(x)|e}}" onclick="copyInfo(this)">一键复制</button>
@@ -72,28 +85,10 @@
     </div>
 </form>
 
-<p class="muted">自动获取区不会直接污染正式台账。确认后再“一键加入台账”；同一 IP/MAC 在不同核心发现会分别保留来源。</p>
+<p class="muted">完整地址池自动同步 ARP，手工台账需确认加入。同一 IP/MAC 在不同核心发现会分别保留来源。</p>
 
-<div class="card pagination">
-    <div>
-        共 {{ pagination.total }} 条，每页：
-        {% for n in [10,30,50,100,200] %}
-        <a class="small {% if size==n %}active{% endif %}" href="{{ request.path }}?page=1&size={{n}}&q={{q}}&device={{did}}{% if days is defined %}&days={{days}}{% endif %}{% if only_new is defined and only_new %}&only_new=1{% endif %}">{{n}}</a>
-        {% endfor %}
-    </div>
-    <div>
-        {% if pagination.has_prev %}
-        <a href="{{ request.path }}?page={{pagination.prev_num}}&size={{size}}&q={{q}}&device={{did}}{% if days is defined %}&days={{days}}{% endif %}">上一页</a>
-        {% endif %}
-        
-        第 {{pagination.page}} / {{pagination.pages if pagination.pages else 1}} 页
-        
-        {% if pagination.has_next %}
-        <a href="{{ request.path }}?page={{pagination.next_num}}&size={{size}}&q={{q}}&device={{did}}{% if days is defined %}&days={{days}}{% endif %}">下一页</a>
-        {% endif %}
-    </div>
-</div>
-
+<!-- 分页逻辑增强，带上排序参数 -->
+{{ pager(pagination) }}
 <script>
 // 1. 一键加入台账逻辑
 function singleAddLedger(id){
@@ -102,19 +97,10 @@ function singleAddLedger(id){
     }).then(()=>location.reload());
 }
 
-// 2. 全选/全不选逻辑
-function toggleAll(source, name) {
-    let checkboxes = document.getElementsByName(name);
-    for(let i=0; i<checkboxes.length; i++) {
-        checkboxes[i].checked = source.checked;
-    }
-}
-
-// 3. 一键复制逻辑（HTTP/HTTPS 双路增强兼容版）
+// 2. 一键复制逻辑
 function copyInfo(button) {
     let textToCopy = button.getAttribute('data-copy');
     
-    // 成功后的反馈动画
     function showSuccess() {
         let originalText = button.innerText;
         button.innerText = '已复制！';
@@ -123,22 +109,17 @@ function copyInfo(button) {
         }, 2000);
     }
 
-    // 方案 A：尝试使用现代 Clipboard API (仅限 HTTPS 环境或 localhost)
     if (navigator.clipboard && window.isSecureContext) {
         navigator.clipboard.writeText(textToCopy).then(showSuccess).catch(function() {
             fallbackCopyTextToClipboard(textToCopy);
         });
     } else {
-        // 方案 B：内网 HTTP 环境，强制走传统兼容降级方案
         fallbackCopyTextToClipboard(textToCopy);
     }
 
-    // 传统隐藏文本域复制方案核心逻辑
     function fallbackCopyTextToClipboard(text) {
         let textArea = document.createElement("textarea");
         textArea.value = text;
-        
-        // 防止页面跳动与滚动
         textArea.style.top = "0";
         textArea.style.left = "0";
         textArea.style.position = "fixed";
@@ -159,7 +140,6 @@ function copyInfo(button) {
             alert('当前浏览器环境完全不支持一键复制功能。');
         }
         
-        // 清理隐藏元素
         document.body.removeChild(textArea);
     }
 }

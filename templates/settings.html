@@ -1,5 +1,15 @@
 {% extends 'base.html' %}{% block content %}<h1>系统设置</h1><div class="card"><form method="post" class="grid"><label>系统名称<input name="system_name" value="{{system_name}}" required></label><label>自动扫描间隔（分钟）<input name="scan_interval_minutes" type="number" min="1" value="{{scan_interval}}"></label><button>保存设置</button></form><p class="muted">扫描器每分钟检查一次是否到期，只扫描已启用且开启“自动扫描”的核心/汇聚设备。</p></div>
 <div class="card">
+<h2>Syslog 日志转发</h2>
+<form class="grid" method="post" action="{{ url_for('system.configure_syslog') }}">
+    <input type="hidden" name="token" value="{{ token }}">
+    <label>服务器 IP（留空关闭）<input name="host" value="{{ syslog_host }}"></label>
+    <label>UDP 端口<input name="port" type="number" min="1" max="65535" required value="{{ syslog_port }}"></label>
+    <button>保存并测试</button>
+</form>
+<p class="muted">本地保留操作日志，同时转发至 Syslog（local0.info）。UDP 不提供接收确认。</p>
+</div>
+<div class="card">
 <h2>数据备份与恢复</h2>
 <p class="muted">建议定期备份数据库，恢复操作会覆盖当前数据，请谨慎操作。</p>
 <div class="actions">

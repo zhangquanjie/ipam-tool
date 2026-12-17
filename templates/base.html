@@ -17,17 +17,16 @@
         <a href="{{ url_for('ips.pool_manager') }}">地址池管理</a>
         <a href="{{ url_for('auto.auto_discovery') }}">自动获取</a>
         <a href="{{ url_for('auto.history') }}">历史接入</a>
-        
+
         {% if current_user.role=='admin' %}
         <a href="{{ url_for('auto.devices') }}">采集设备</a>
         <a href="{{ url_for('system.settings') }}">系统设置</a>
         <a href="{{ url_for('auth.users') }}">用户</a>
         <a href="{{ url_for('system.audit') }}">日志</a>
         {% endif %}
-        
-        <a href="{{ url_for('ips.import_csv') }}">导入</a>
+
         <a href="{{ url_for('ips.export_csv') }}">导出</a>
-        
+
         <button class="theme-btn" onclick="toggleTheme()">&#x1F319;</button>
         <button class="theme-btn" onclick="nextTheme()">&#x1F3A8;</button>
         <span>{{current_user.username}} / {{current_user.role}}</span>
@@ -53,9 +52,9 @@ function toggleAll(master, name) {
 async function copyInfo(btn) {
     const text = btn.dataset.copy || '';
     try {
-        await navigator.clipboard.writeText(text); 
-        const old = btn.textContent; 
-        btn.textContent = '已复制'; 
+        await navigator.clipboard.writeText(text);
+        const old = btn.textContent;
+        btn.textContent = '已复制';
         setTimeout(() => btn.textContent = old, 1200);
     } catch(e) {
         const t = document.createElement('textarea');
@@ -69,13 +68,49 @@ async function copyInfo(btn) {
 }
 
 function confirmBulk(form, msg) {
-    const n = form.querySelectorAll('input[name="ids"]:checked').length;
-    if(!n) {
+    // 1. 全局扫描页面所有勾选的框，跨越 form 边界
+    const checkedBoxes = document.querySelectorAll('input[name="ids"]:checked');
+    const n = checkedBoxes.length;
+
+    if(n === 0) {
         alert('请先勾选记录');
         return false;
     }
-    return confirm(msg.replace('{n}', n));
+
+    if(!confirm(msg.replace('{n}', n))) {
+        return false;
+    }
+
+    // 2. 动态将选中的值克隆为隐藏的 input 塞入正在提交的表单中
+    checkedBoxes.forEach(box => {
+        if (!form.querySelector(`input[type="hidden"][name="ids"][value="${box.value}"]`)) {
+            const hiddenInput = document.createElement('input');
+            hiddenInput.type = 'hidden';
+            hiddenInput.name = 'ids';
+            hiddenInput.value = box.value;
+            form.appendChild(hiddenInput);
+        }
+    });
+
+    return true;
 }
+
+// 兜底机制：拦截所有指向批量操作的表单，强行注入选中项
+document.addEventListener('submit', function(e) {
+    const form = e.target;
+    if (form.action && (form.action.includes('bulk') || form.action.includes('scan-selected'))) {
+        const checkedBoxes = document.querySelectorAll('input[name="ids"]:checked');
+        checkedBoxes.forEach(box => {
+            if (!form.querySelector(`input[type="hidden"][name="ids"][value="${box.value}"]`)) {
+                const hidden = document.createElement('input');
+                hidden.type = 'hidden';
+                hidden.name = 'ids';
+                hidden.value = box.value;
+                form.appendChild(hidden);
+            }
+        });
+    }
+});
 
 function nextTheme() {
     const themes = ["light", "dark", "blue", "green", "purple"];

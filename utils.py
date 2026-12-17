@@ -1,3 +1,7 @@
+import json
+import socket
+from datetime import datetime, timezone
+from flask import request, has_request_context
 # utils.py
 import base64
 import hashlib
@@ -31,15 +35,37 @@ def admin_required(fn):
     def wrapped(*args, **kwargs):
         if not current_user.is_authenticated or current_user.role != "admin":
             flash("需要管理员权限", "danger")
-            return redirect(url_for("index"))  # 注意：稍后蓝图重构后可能需要修改跳转目标
+            return redirect(url_for("system.index"))
         return fn(*args, **kwargs)
     return wrapped
 
+def send_syslog(host, port, event):
+    timestamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    body = json.dumps(event, ensure_ascii=False, separators=(",", ":"))
+    message = f"<134>1 {timestamp} {socket.gethostname()} ipam - audit - {body}"
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.socket(family, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(1)
+        sock.sendto(message.encode("utf-8"), (host, port))
+
+
 def log(action, detail=""):
-    # 智能判断是用户操作还是系统后台任务
-    operator = current_user.username if (current_user and current_user.is_authenticated) else "system"
+    operator = current_user.username if current_user and current_user.is_authenticated else "system"
+    detail = str(detail)[:500]
     db.session.add(AuditLog(username=operator, action=action, detail=detail))
     db.session.commit()
+    host = setting("syslog_host", "")
+    if not host:
+        return False
+    source = request.remote_addr if has_request_context() else "scheduler"
+    try:
+        send_syslog(host, int(setting("syslog_port", "514")), dict(
+            user=operator, action=action, detail=detail, source=source))
+        return True
+    except (OSError, ValueError, OverflowError):
+        current_app.logger.warning("Syslog delivery failed", exc_info=True)
+        return False
+
 
 def setting(key, default=""):
     row = AppSetting.query.filter_by(key=key).first()

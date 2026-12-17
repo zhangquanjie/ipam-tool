@@ -1,0 +1,9 @@
+{% macro percent(free,total) -%}
+{% if not total %}—{% elif free == total %}100%{% elif not free %}0%{% elif free*1000 < total %}&lt;0.1%{% elif free*1000 > total*999 %}&gt;99.9%{% else %}{{ (free*100/total)|round(1) }}%{% endif %}
+{%- endmacro %}
+{% macro meter(cap) %}
+<span class="capacity address-meter {{ cap.level }}">
+  <span class="meter-label"><span>剩余 <b>{{ cap.free }}</b> / {{ cap.total }}</span><strong>{{ percent(cap.free,cap.total) }}</strong></span>
+  <span class="capacity-track" aria-hidden="true"><span style="width:{{ cap.percent }}%"></span></span>
+</span>
+{% endmacro %}

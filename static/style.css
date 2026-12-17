@@ -648,3 +648,54 @@ body[data-theme] .stat {
     text-align: center;
   }
 }
+
+.capacity { min-width: 180px; --bar: #059669; font-variant-numeric: tabular-nums; }
+.capacity.warning { --bar: #d97706; }
+.capacity.low { --bar: #dc2626; }
+.capacity-label { display: flex; justify-content: space-between; gap: 10px; }
+.capacity-label span { min-width: 0; }
+.capacity-label strong { white-space: nowrap; }
+.capacity-track { margin-top: 6px; background: #94a3b844; border-radius: 5px; overflow: hidden; }
+.capacity-track > div { height: 8px; background: var(--bar); border-radius: inherit; }
+.capacity-link { display: block; color: inherit; padding: 5px; }
+.capacity-link:hover { background: #94a3b81a; }
+.capacity-link small { display: block; margin-top: 5px; color: #3975cf; }
+.available-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(156px, 1fr)); gap: 8px; }
+.available-grid code { background: #05966912; border: 1px solid #05966955; padding: 10px; border-radius: 6px; overflow-wrap: anywhere; text-align: center; }
+.available-pages { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 20px; overflow-wrap: anywhere; }
+.available-pages input { display: inline-block; width: 7em; }
+.password-edit summary { cursor: pointer; color: #3975cf; font-weight: 600; padding: 8px 0; }
+.password-edit form { display: grid; gap: 12px; max-width: 340px; margin: 10px 0; }
+
+.pool-title, .list-pages { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:14px 0; }
+.pool-title { justify-content:space-between; border-bottom:1px solid #94a3b844; font-size:16px; text-decoration:none; }
+.pool-title:hover { background:#94a3b81a; }
+.list-pages select, .list-pages input { width:auto; margin:0; }
+.list-pages input { width:6em; }
+.sort-link { white-space:nowrap; }
+
+/* Subnet comparisons */
+.address-meter, .address-meter .capacity-track, .pool-meter, .batch-link, .batch-link small, .plot-row small { display:block; }
+.address-meter { flex:1 1 260px; min-width:150px; font-size:14px; }
+.pool-title .address-meter { max-width:540px; }
+.pool-meter { margin:12px 0 22px; }
+.meter-label { display:flex; gap:10px; justify-content:space-between; align-items:baseline; }
+.meter-label strong { white-space:nowrap; }
+.address-meter .capacity-track > span { display:block; height:10px; background:var(--bar); border-radius:8px; }
+.capacity-dashboard { display:grid; grid-template-columns:minmax(240px, 30%) 1fr; align-items:center; gap:32px; margin:18px 0; }
+.capacity-summary { display:grid; justify-items:center; gap:10px; text-align:center; overflow-wrap:anywhere; }
+.capacity-ring { position:relative; width:156px; height:156px; display:grid; align-content:center; gap:4px; }
+.capacity-ring::before { content:""; position:absolute; inset:0; border-radius:50%; background:conic-gradient(#059669 var(--ratio),#94a3b844 0); mask:radial-gradient(closest-side,transparent 78%,black 79%); }
+.capacity-ring strong { font-size:26px; font-variant-numeric:tabular-nums; }
+.subnet-plot { min-width:0; }
+.plot-row { display:grid; grid-template-columns:minmax(140px,28%) 1fr; align-items:center; gap:18px; padding:15px 10px; border-bottom:1px solid #94a3b835; overflow-wrap:anywhere; }
+.plot-row:hover, .pool-meter:hover { background:#94a3b812; }
+.plot-row small, .batch-link small { font-size:13px; opacity:.85; margin-top:4px; }
+.plot-row, .pool-meter, .address-meter { color:inherit; text-decoration:none; }
+.plot-row .capacity-track > span { height:16px; }
+.batch-link { padding:9px 12px; background:#3984ed14; border-radius:8px; margin-top:8px; font-weight:600; }
+.batch-link small { font-weight:400; }
+@media(max-width:800px) {
+  .capacity-dashboard, .plot-row { grid-template-columns:1fr; gap:12px; }
+  .pool-title .address-meter { max-width:none; flex-basis:100%; }
+}

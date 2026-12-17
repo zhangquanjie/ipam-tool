@@ -26,6 +26,7 @@ def migrate_schema(app):
         if "ip_address" in tables:
             cols = {c["name"] for c in inspector.get_columns("ip_address")}
             wanted = {
+                "arp_mac": "VARCHAR(64) DEFAULT ''",
                 "vlan": "VARCHAR(32) DEFAULT ''", "login_method": "VARCHAR(120) DEFAULT ''",
                 "login_ports": "VARCHAR(120) DEFAULT ''", "login_username": "VARCHAR(120) DEFAULT ''",
                 "login_password": "TEXT DEFAULT ''", "application_time": "TIMESTAMP NULL",
@@ -41,10 +42,21 @@ def migrate_schema(app):
                 
         if "subnet" in tables:
             cols = {c["name"] for c in inspector.get_columns("subnet")}
+            if "auto_created" not in cols:
+                db.session.execute(text("ALTER TABLE subnet ADD COLUMN auto_created BOOLEAN NOT NULL DEFAULT FALSE"))
+                # Older discovery-created subnets only recorded their origin in the description.
+                db.session.execute(text("UPDATE subnet SET auto_created=TRUE WHERE description LIKE '由 % 自动发现'"))
             if "address_mode" not in cols:
                 db.session.execute(text("ALTER TABLE subnet ADD COLUMN address_mode VARCHAR(16) DEFAULT 'pool'"))
                 db.session.execute(text("UPDATE subnet SET address_mode='pool' WHERE address_mode IS NULL OR address_mode=''"))
                 
+        if "ip_address" in tables and "pool_generated" not in {c["name"] for c in inspector.get_columns("ip_address")}:
+            db.session.execute(text("ALTER TABLE ip_address ADD COLUMN pool_generated BOOLEAN NOT NULL DEFAULT FALSE"))
+            db.session.execute(text("""
+                UPDATE ip_address SET pool_generated = TRUE
+                WHERE subnet_id IN (SELECT id FROM subnet WHERE address_mode='pool')
+                  AND status IN ('free', 'reserved')
+            """))
         db.session.commit()
 
 
@@ -117,6 +129,8 @@ def create_app():
     app.jinja_env.globals.update(copy_ledger_text=copy_ledger_text, copy_discovery_text=copy_discovery_text)
 
     # 插上业务板卡 (注册蓝图)
+    from routes.lists import link
+    app.jinja_env.globals["link"] = link
     app.register_blueprint(auth_bp)
     app.register_blueprint(system_bp)
     app.register_blueprint(ips_bp)

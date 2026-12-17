@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'lists.html' import pager, sort, keep with context %}
 {% block content %}
 <h1>网段管理</h1>
 <div class="card">
@@ -25,21 +26,25 @@
         <label>地址管理模式
             <select name="address_mode">
                 <option value="manual" selected>手工台账模式（推荐，不生成空闲IP）</option>
-                <option value="pool">完整地址池模式（生成整个网段）</option>
+                <option value="pool">完整地址池模式（生成主机地址）</option>
             </select>
         </label>
         <button>创建网段</button>
     </form>
-    <p class="muted">手工台账模式仅保存网段信息，只有手工登记或从“自动获取”确认加入的 IP 才会出现在台账。完整地址池模式会生成整个网段并区分已使用/未使用。</p>
+    <p class="muted">手工台账模式仅保存网段信息，只有手工登记或从“自动获取”确认加入的 IP 才会出现在台账。完整地址池模式会生成主机地址，排除 IPv4 网络地址和广播地址，并自动绑定近 30 天最后发现的 MAC。</p>
 </div>
 
 <div class="card">
+    <h2>网段地址余量</h2>
+    <p class="muted">点击余量条查看候选 IP。已排除网关、台账中已用、保留、离线的地址，以及近 30 天自动采集到的地址。</p>
+    <div class="tablewrap">
     <table>
         <tr>
             <th>名称</th>
-            <th>CIDR</th>
+            <th>{{ sort('cidr','CIDR') }}</th>
+            <th>地址余量</th>
             <th>VLAN</th>
-            <th>网关</th>
+            <th>{{ sort('gateway','网关') }}</th>
             <th>位置</th>
             <th>模式</th>
             <th>操作</th>
@@ -48,6 +53,21 @@
         <tr>
             <td>{{ s.name }}</td>
             <td><a href="{{ url_for('ips.ips_list', subnet=s.id) }}">{{ s.cidr }}</a></td>
+            {% set cap = capacities[s.id] %}
+            <td class="capacity {{ cap.level }}">
+                <a class="capacity-link" href="{{ url_for('ips.available_ips', sid=s.id) }}" aria-label="查看 {{ s.cidr }} 的 {{ cap.free }} 个候选空闲 IP">
+                {% if cap.total %}
+                <div class="capacity-label">
+                    <span>{{ cap.free }} / {{ cap.total }}</span>
+                    <strong>{% if not cap.free %}已满{% elif cap.percent < 0.1 %}&lt;0.1%{% elif cap.free < cap.total and cap.percent > 99.9 %}&gt;99.9%{% else %}{{ cap.percent | round(1) }}%{% endif %}</strong>
+                </div>
+                <div class="capacity-track" aria-hidden="true">
+                    <div style="width: {{ cap.percent }}%"></div>
+                </div>
+                {% else %}无可分配地址{% endif %}
+                <small>{{ '查看空闲 IP ›' if cap.last_seen else '近 30 天无发现记录 · 查看 ›' }}</small>
+                </a>
+            </td>
             <td>{{ s.vlan }}</td>
             <td>{{ s.gateway }}</td>
             <td>{{ s.location }}</td>
@@ -64,7 +84,11 @@
                 {% endif %}
             </td>
         </tr>
+        {% else %}
+        <tr><td colspan="8">暂无网段</td></tr>
         {% endfor %}
     </table>
+    </div>
 </div>
+{{ pager(pagination) }}
 {% endblock %}

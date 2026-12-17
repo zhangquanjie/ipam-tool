@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% from 'lists.html' import pager, sort, keep with context %}
+{% from 'meter.html' import meter %}
+{% block content %}
+<div class="pagehead"><h1>地址池管理</h1>
+    <a class="btn secondary" href="{{ url_for('ips.pool_import',subnet=active.id if active else none) }}">导入地址池资料</a>
+</div>
+{% if active %}
+<section class="card">
+    <a class="pool-title" href="{{ link(subnet=none,page=none,status=none,q=none) }}">▾ {{ active.cidr }}　{{ active.name }}　收起</a>
+    <a class="pool-meter" href="{{ url_for('ips.available_ips',sid=active.id) }}">{{ meter(capacities[active.id]) }}</a>
+    <form class="filters" method="get">
+        {{ keep() }}
+        <input type="hidden" name="subnet" value="{{ active.id }}">
+        <input name="q" value="{{ request.args.get('q','') }}" placeholder="搜索 IP、MAC、设备或负责人">
+        <input type="hidden" name="status" value="{{ request.args.get('status','') }}">
+        <button>搜索</button>
+    </form>
+    <div class="actions">
+    {% for value,title in [('', '全部地址'),('used','仅看已使用'),('free','仅看未使用')] %}
+        <a class="btn small {{ 'secondary' if request.args.get('status','') != value }}" href="{{ link(page=1,status=value) }}">{{ title }}</a>
+    {% endfor %}
+    </div>
+    <p class="muted">未使用仅列出空闲且没有 MAC 的地址。保留和离线地址可在全部地址中查看。ARP 绑定以最近采集为准。</p>
+    <div class="tablewrap">
+    <table>
+        <tr><th>{{ sort('ip','IP') }}</th><th>{{ sort('mac','MAC') }}</th><th>状态</th><th>设备名称</th><th>VLAN</th><th>位置</th><th>负责人</th><th>用途</th><th>操作</th></tr>
+        {% for x in pagination.items %}
+        <tr>
+            <td class="mono">{{ x.ip }}</td>
+            <td class="mono">{{ x.mac or '—' }} {% if x.arp_mac and x.mac == x.arp_mac %}<small>ARP</small>{% endif %}</td>
+            <td><span class="badge {{ x.status }}">{{ {'used':'已使用','free':'未使用','reserved':'保留','offline':'离线'}.get(x.status,x.status) }}</span></td>
+            <td>{{ x.device_name }}</td><td>{{ x.vlan }}</td><td>{{ x.location }}</td><td>{{ x.owner }}</td><td>{{ x.purpose }}</td>
+            <td><div class="actions"><a class="btn small" href="{{ url_for('ips.edit_ip',iid=x.id) }}">编辑</a>
+            <button class="secondary small" onclick="copyInfo(this)" data-copy="{{ x.ip }} {{ x.mac }} {{ x.device_name }}">一键复制</button></div></td>
+        </tr>
+        {% else %}<tr><td colspan="9">没有符合条件的地址</td></tr>{% endfor %}
+    </table>
+    </div>
+    {{ pager(pagination) }}
+</section>
+{% endif %}
+<section class="card">
+    <h2>选择网段　{{ sort('cidr','按 IP 排序') }}</h2>
+    {% for s in groups.items %}
+    {% set cap=capacities[s.id] %}
+    <a class="pool-title" href="{{ link(subnet=none if s==active else s.id,page=1,status=none,q=none,sort_by='ip',order='asc') }}">
+        <strong>{{ '▾' if active==s else '▸' }} {{ s.cidr }}</strong>
+        <span>{{ s.name }}　{{ 'VLAN ' ~ s.vlan if s.vlan }}</span>
+        {{ meter(cap) }}
+    </a>
+    {% else %}<p>请先在网段管理中创建完整地址池。</p>{% endfor %}
+    {{ pager(groups, 'groups', '个网段') }}
+</section>
+{% endblock %}

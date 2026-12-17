@@ -1,3 +1,9 @@
+from ipaddress import ip_address
+import secrets
+from flask import session, abort
+from .lists import paginate
+from .capacity import subnet_capacities
+from pool import hosts
 import os, tempfile, subprocess, shutil
 from datetime import datetime, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, flash, send_file
@@ -12,12 +18,20 @@ system_bp = Blueprint('system', __name__)
 @system_bp.route("/")
 @login_required
 def index():
-    total = IPAddress.query.count()
-    used = IPAddress.query.filter_by(status="used").count()
-    free = IPAddress.query.filter_by(status="free").count()
+    query = hosts(IPAddress.query, Subnet.query.filter_by(address_mode="pool").all())
+    total = query.count()
+    p = paginate(Subnet.query, Subnet, "cidr")
+    used = query.filter_by(status="used").count()
+    free = query.join(Subnet).filter(Subnet.address_mode == "pool", IPAddress.status == "free").count()
+    chart = paginate(Subnet.query, Subnet, "cidr", key="chart")
+    included = Subnet.query.all()
+    caps = subnet_capacities(included)
+    capacity = sum(caps[s.id].total for s in included)
+    remaining = sum(caps[s.id].free for s in included)
     auto_total = AutoDiscovery.query.count()
     recent = AutoDiscovery.query.filter(AutoDiscovery.last_seen >= datetime.utcnow()-timedelta(hours=24)).count()
-    return render_template("index.html", total=total, used=used, free=free, auto_total=auto_total, recent=recent, subnets=Subnet.query.order_by(Subnet.cidr).all())
+    return render_template("index.html", caps=caps, capacity=capacity, remaining=remaining,
+                           chart=chart, total=total, used=used, free=free, auto_total=auto_total, recent=recent, subnets=p.items, pagination=p)
 
 @system_bp.route("/settings", methods=["GET", "POST"])
 @login_required
@@ -32,13 +46,45 @@ def settings():
             set_setting("system_name", name); set_setting("scan_interval_minutes", str(iv))
             log("修改系统设置", f"{name}, scan={iv}m"); flash("系统设置已更新", "success")
         except Exception as e: flash(str(e), "danger")
-    return render_template("settings.html", scan_interval=setting("scan_interval_minutes", "10"))
+    return render_template("settings.html", scan_interval=setting("scan_interval_minutes", "10"),
+                           syslog_host=setting("syslog_host", ""), syslog_port=setting("syslog_port", "514"),
+                           token=session.setdefault("syslog_token", secrets.token_hex(32)))
+
+
+@system_bp.post("/settings/syslog")
+@login_required
+@admin_required
+def configure_syslog():
+    if not session.get("syslog_token") or request.form.get("token") != session["syslog_token"]:
+        abort(400)
+    try:
+        host = request.form.get("host", "").strip()
+        if host:
+            host = str(ip_address(host))
+        port = int(request.form.get("port", "514"))
+        if not 1 <= port <= 65535:
+            raise ValueError
+    except ValueError:
+        flash("请填写有效的 IP 地址和端口", "danger")
+        return redirect(url_for("system.settings"))
+    if not host:
+        log("关闭 Syslog")
+    set_setting("syslog_port", str(port))
+    set_setting("syslog_host", host)
+    if host:
+        sent = log("启用并测试 Syslog", f"{host} UDP/{port}")
+        flash("已保存并发出 UDP 测试日志，请在接收端核对。" if sent else "已保存，发送失败，请检查网络。",
+              "success" if sent else "danger")
+    else:
+        flash("已关闭 Syslog 转发", "success")
+    return redirect(url_for("system.settings"))
 
 @system_bp.route("/audit")
 @login_required
 @admin_required
 def audit(): 
-    return render_template("audit.html", logs=AuditLog.query.order_by(AuditLog.id.desc()).limit(500).all())
+    p = paginate(AuditLog.query.order_by(AuditLog.id.desc()), AuditLog)
+    return render_template("audit.html", logs=p.items, pagination=p)
 
 @system_bp.route("/backup")
 @login_required
@@ -54,6 +100,7 @@ def backup_database():
             shutil.copy("instance/ipam.db", tmp.name)
         
         filename = f"ipam_backup_{datetime.now().strftime('%Y%m%d_%H%M')}.sql"
+        log("备份数据库")
         return send_file(tmp.name, as_attachment=True, download_name=filename)
     except Exception as e:
         flash("备份失败: " + str(e), "danger"); return redirect(url_for("system.settings"))

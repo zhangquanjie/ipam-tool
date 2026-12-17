@@ -22,6 +22,7 @@ class Subnet(db.Model):
     gateway = db.Column(db.String(64), default="")
     location = db.Column(db.String(120), default="")
     description = db.Column(db.String(255), default="")
+    auto_created = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     address_mode = db.Column(db.String(16), default="manual") 
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -33,6 +34,8 @@ class IPAddress(db.Model):
     hostname = db.Column(db.String(120), default="")
     device_type = db.Column(db.String(80), default="")
     device_name = db.Column(db.String(120), default="")
+    pool_generated = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    arp_mac = db.Column(db.String(64), default="")
     mac = db.Column(db.String(64), default="")
     vlan = db.Column(db.String(32), default="")
     login_method = db.Column(db.String(120), default="")

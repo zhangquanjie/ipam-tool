@@ -9,6 +9,13 @@
         <label class="wide">CIDR (核心底层关联，禁止修改)
             <input value="{{ s.cidr }}" disabled>
         </label>
+        <label class="wide">地址管理模式
+            <select name="address_mode">
+                <option value="manual" {% if s.address_mode == 'manual' %}selected{% endif %}>手工台账</option>
+                <option value="pool" {% if s.address_mode == 'pool' %}selected{% endif %}>完整地址池</option>
+            </select>
+        </label>
+        <p class="wide muted">切换到完整地址池将补齐主机地址并同步 ARP。切回手工台账会清理系统生成的空白占位，保留已用、保留、离线和有资料的记录。</p>
         <label>VLAN
             <input name="vlan" value="{{ s.vlan }}" placeholder="例如：10">
         </label>

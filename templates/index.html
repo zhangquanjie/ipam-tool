@@ -1,1 +1,46 @@
-{% extends 'base.html' %}{% block content %}<h1>总览</h1><div class="stats"><div class="stat"><b>{{total}}</b><span>正式台账记录</span></div><div class="stat"><b>{{used}}</b><span>已使用</span></div><div class="stat"><b>{{free}}</b><span>地址池未使用</span></div><div class="stat"><b>{{auto_total}}</b><span>自动发现对象</span></div><div class="stat"><b>{{recent}}</b><span>24小时内发现</span></div></div><div class="card"><h2>网段概览</h2><table><tr><th>名称</th><th>CIDR</th><th>VLAN</th><th>网关</th><th>模式</th></tr>{% for s in subnets %}<tr><td>{{s.name}}</td><td>{{s.cidr}}</td><td>{{s.vlan}}</td><td>{{s.gateway}}</td><td>{{'手工台账' if s.address_mode=='manual' else '完整地址池'}}</td></tr>{% endfor %}</table></div>{% endblock %}
+{% extends 'base.html' %}
+{% from 'lists.html' import pager, sort with context %}
+{% from 'meter.html' import meter, percent %}
+{% block content %}
+<h1>总览</h1>
+<div class="stats">
+  {% for label,n,color in [('正式台账记录',total,'#4579cd'),('已使用',used,'#7461bb'),('地址池未使用',free,'#059669'),('自动发现对象',auto_total,'#0891b2'),('24 小时内发现',recent,'#d97706')] %}
+  <div class="stat" style="border-top:3px solid {{ color }}"><b>{{ '{:,}'.format(n) }}</b><span>{{ label }}</span></div>
+  {% endfor %}
+</div>
+<section class="card">
+  <h2>全部网段 · 地址余量</h2>
+  {% if chart.total %}
+  <div class="capacity-dashboard">
+    <div class="capacity-summary">
+      <div class="capacity-ring" style="--ratio:{{ remaining*100/capacity if capacity else 0 }}%">
+        <strong>{{ percent(remaining,capacity) }}</strong><small>总体剩余</small>
+      </div>
+      <b>{{ chart.total }} 个网段 · {{ capacity }} 个主机地址</b>
+      <span>候选空闲 {{ remaining }}　不可分配 {{ capacity-remaining }}</span>
+    </div>
+    <div class="subnet-plot">
+      {% for s in chart.items %}
+      <a class="plot-row" href="{{ url_for('ips.available_ips',sid=s.id) }}">
+        <span><b>{{ s.name }}</b><small>{{ s.cidr }} · {{ '完整地址池' if s.address_mode == 'pool' else '手工台账' }}</small></span>
+        {{ meter(caps[s.id]) }}
+      </a>
+      {% endfor %}
+      {% if chart.pages > 1 %}{{ pager(chart,'chart','个网段') }}{% endif %}
+    </div>
+  </div>
+  <p class="muted">统计网段管理中的所有网段，包含自动发现生成的网段。点击网段查看候选空闲 IP。余量按网段分别计算，排除网关、已用、保留、离线及近 30 天发现的地址。橙色表示剩余不超过 25%，红色表示不超过 10%。</p>
+  {% else %}<p>暂无网段。</p>{% endif %}
+</section>
+<section class="card tablewrap">
+  <h2>全部网段</h2>
+  <table><tr><th>名称</th><th>{{ sort('cidr','CIDR') }}</th><th>VLAN</th><th>{{ sort('gateway','网关') }}</th><th>模式</th><th>地址余量</th></tr>
+  {% for s in subnets %}
+  <tr><td>{{ s.name }}</td><td><a href="{{ url_for('ips.ips_list',subnet=s.id) }}">{{ s.cidr }}</a></td><td>{{ s.vlan }}</td><td>{{ s.gateway }}</td>
+  <td>{{ '手工台账' if s.address_mode=='manual' else '完整地址池' }}</td>
+  <td><a href="{{ url_for('ips.available_ips',sid=s.id) }}">{{ meter(caps[s.id]) }}</a></td></tr>
+  {% endfor %}
+  </table>
+  {{ pager(pagination) }}
+</section>
+{% endblock %}

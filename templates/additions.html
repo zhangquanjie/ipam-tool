@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% from 'lists.html' import pager, sort with context %}
+{% block content %}
+<a href="{{ url_for('auto.devices') }}">‹ 返回采集设备</a>
+<h1>{{ device.name }} · 新增明细</h1>
+<section class="card">
+  <div class="pagehead">
+    <h2>{{ selected.strftime('%Y-%m-%d %H:%M:%S') }} UTC　新增 {{ pagination.total }} 条</h2>
+    <div class="actions">
+      {% if older %}<a class="btn secondary small" href="{{ link(batch=older.isoformat(),page=1) }}">‹ 上一批新增</a>{% endif %}
+      {% if newer %}<a class="btn secondary small" href="{{ link(batch=newer.isoformat(),page=1) }}">下一批新增 ›</a>{% endif %}
+    </div>
+  </div>
+  <p class="muted">按采集设备 {{ device.host }} 首次发现的 IP 与 MAC 组合统计，跳过无新增的扫描。VLAN、接口及最后发现时间显示最新记录。</p>
+  <div class="tablewrap">
+    <table><tr><th>{{ sort('ip','IP') }}</th><th>{{ sort('mac','MAC') }}</th><th>VLAN</th><th>接口</th><th>网段</th><th>{{ sort('last_seen','最后发现（UTC）') }}</th><th>操作</th></tr>
+      {% for x in pagination.items %}
+      <tr><td class="mono">{{ x.ip }}</td><td class="mono">{{ x.mac }}</td><td>{{ x.vlan }}</td><td>{{ x.interface }}</td><td>{{ x.cidr }}</td>
+      <td>{{ x.last_seen.strftime('%Y-%m-%d %H:%M:%S') }}</td><td><a href="{{ url_for('auto.history',device=device.id,q=x.ip) }}">接入历史</a></td></tr>
+      {% else %}<tr><td colspan="7">本批次记录已不存在。</td></tr>{% endfor %}
+    </table>
+  </div>
+  {{ pager(pagination) }}
+</section>
+{% endblock %}

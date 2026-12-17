@@ -10,7 +10,8 @@ from flask import current_app
 # 引入我们刚才建好的基础组件
 from extensions import db
 from models import NetworkDevice, AutoDiscovery, AccessHistory, IPAddress
-from utils import decrypt_secret, setting
+from utils import decrypt_secret, setting, log
+from pool import sync_pool
 
 # -------------------------- 基础解析工具 --------------------------
 MAC_RE = re.compile(r"(?i)(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}|(?:[0-9a-f]{4}[-.]){2}[0-9a-f]{4}|[0-9a-f]{12}")
@@ -208,9 +209,12 @@ def collect_snmpv3(device):
 def save_discovery(device, rows, method):
     now = datetime.utcnow()
     added = 0
+    observed = {}
+    history_count = 0
     for r in rows:
         ip, mac = r.get("ip", ""), normalize_mac(r.get("mac", ""))
         if not ip or not mac: continue
+        observed[ip] = mac
         d = AutoDiscovery.query.filter_by(device_id=device.id, ip=ip, mac=mac).first()
         if not d:
             d = AutoDiscovery(device_id=device.id, ip=ip, mac=mac, first_seen=now, seen_count=0)
@@ -228,12 +232,14 @@ def save_discovery(device, rows, method):
         if not hist:
             hist = AccessHistory(device_id=device.id, ip=ip, mac=mac, discovered_at=now)
             db.session.add(hist)
+            history_count += 1
         hist.vlan=d.vlan; hist.interface=d.interface; hist.gateway=d.gateway; hist.netmask=d.netmask; hist.cidr=d.cidr; hist.method=method
     
+    bound = sync_pool(observed=observed)
     cutoff = now - timedelta(days=30)
     AccessHistory.query.filter(AccessHistory.discovered_at < cutoff).delete(synchronize_session=False)
     db.session.commit()
-    return added
+    return added, history_count, bound
 
 def scan_device(device_id, app=None):
     """
@@ -247,10 +253,11 @@ def scan_device(device_id, app=None):
         try:
             if device.collect_method == "ssh": rows, _ = collect_ssh(device)
             else: rows, _ = collect_snmpv3(device)
-            new_count = save_discovery(device, rows, device.collect_method)
+            new_count, histories, bound = save_discovery(device, rows, device.collect_method)
             device.last_scan_at = datetime.utcnow(); device.last_scan_status = "success"
-            device.last_scan_message = f"发现 {len(rows)} 条 ARP，其中新增 {new_count} 条"
+            device.last_scan_message = f"发现 {len(rows)} 条 ARP，新增 {new_count} 条，新增接入历史 {histories} 条，更新地址池 {bound} 条"
             db.session.commit()
+            log("自动扫描" if app else "手动扫描", f"{device.name} ({device.host}) {device.last_scan_message}")
             return True, device.last_scan_message
         except Exception as e:
             db.session.rollback()
@@ -258,6 +265,7 @@ def scan_device(device_id, app=None):
             if device:
                 device.last_scan_at = datetime.utcnow(); device.last_scan_status = "failed"; device.last_scan_message = str(e)[:500]
                 db.session.commit()
+            log("扫描失败", f"设备 {device_id} / {type(e).__name__}")
             return False, str(e)
 
 def scheduled_scan_tick(app):
