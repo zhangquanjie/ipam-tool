@@ -1,3 +1,4 @@
+from models import dhcp_ips, DhcpBinding
 import ipaddress, csv, io, re
 from datetime import datetime
 from .capacity import subnet_capacities
@@ -147,12 +148,13 @@ def pool_manager():
         query = hosts(IPAddress.query.filter_by(subnet_id=sid), [active])
         if request.args.get("status") == "free":
             query = query.filter(db.func.coalesce(IPAddress.mac, "") == "", IPAddress.ip != (active.gateway or ""),
-                                 IPAddress.ip.notin_(conflicts))
+                                 IPAddress.ip.notin_(conflicts), IPAddress.ip.notin_(dhcp_ips()))
         p = paginate(filtered_ips(query), IPAddress, "ip")
+    reserved = set(db.session.scalars(dhcp_ips().where(DhcpBinding.ip.in_([x.ip for x in p.items])))) if p else set()
     visible = list(groups.items)
     if active and active not in visible:
         visible.append(active)
-    return render_template("pool.html", groups=groups, active=active, pagination=p, conflicts=conflicts,
+    return render_template("pool.html", groups=groups, active=active, pagination=p, conflicts=conflicts, reserved=reserved,
                            capacities=subnet_capacities(visible) if visible else {})
 
 

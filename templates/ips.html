@@ -65,7 +65,7 @@
                 <tr>
                     <td><input type="checkbox" name="ids" value="{{ x.id }}"></td>
                     <td class="mono"><strong>{{ x.ip }}</strong></td>
-                    <td class="mono">{{ x.mac }}</td>
+                    <td class="mono">{{ x.mac }}{% if x.mac %}<small class="vendor-name">{{ x.mac|vendor }}</small>{% endif %}</td>
                     <td>{{ x.device_type }}</td>
                     <td><strong>{{ x.device_name }}</strong></td> <!-- 新增：设备名称数据 -->
                     <td>{{ x.vlan }}</td>

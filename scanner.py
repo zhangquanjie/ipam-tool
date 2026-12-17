@@ -1,3 +1,4 @@
+from time_display import day_bounds
 # scanner.py
 import re
 import ipaddress
@@ -218,6 +219,7 @@ def save_discovery(device, rows, method):
             batch.setdefault(row["ip"], {})[mac] = source
     observed, notices = analyze_scan(device, batch, now)
     history_count = 0
+    day_start, day_end = day_bounds(now)
     for r in rows:
         ip, mac = r.get("ip", ""), normalize_mac(r.get("mac", ""))
         if not ip or not mac: continue
@@ -230,8 +232,6 @@ def save_discovery(device, rows, method):
         d.last_seen = now; d.last_method = method; d.seen_count = (d.seen_count or 0) + 1
         d.is_in_ledger = IPAddress.query.filter(db.or_(IPAddress.ip == ip, IPAddress.mac == mac)).first() is not None
         
-        day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        day_end = day_start + timedelta(days=1)
         hist = AccessHistory.query.filter_by(device_id=device.id, ip=ip, mac=mac).filter(
             AccessHistory.discovered_at >= day_start, AccessHistory.discovered_at < day_end
         ).first()
@@ -290,7 +290,9 @@ def scheduled_scan_tick(app):
         scan_device(did, app)
 
 def start_scheduler(app):
+    from dhcp_service import scheduled_dhcp
     scheduler = BackgroundScheduler(daemon=True)
+    scheduler.add_job(scheduled_dhcp, "interval", minutes=1, args=[app], id="ipam_dhcp", max_instances=1, coalesce=True)
     # 将 app 实例作为参数传递给定时任务函数
     scheduler.add_job(scheduled_scan_tick, "interval", minutes=1, args=[app], id="ipam_auto_scan", max_instances=1, coalesce=True)
     try: 

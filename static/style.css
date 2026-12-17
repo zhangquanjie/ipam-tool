@@ -729,3 +729,20 @@ body[data-theme] .stat {
   .address-tile { font-size:11px; }
   .map-focus { top:0; }
 }
+
+.vendor-name { display:block; margin-top:4px; font:12px/1.45 system-ui,sans-serif; opacity:.8; max-width:240px; white-space:normal; overflow-wrap:anywhere; }
+.dhcp-filters { display:flex; align-items:flex-end; flex-wrap:wrap; gap:14px; margin:16px 0; }
+.dhcp-filters label { flex:1 1 180px; min-width:0; }
+.dhcp-filters .actions { min-height:40px; }
+.trend-scroll { overflow-x:auto; }
+.trend-bars { display:grid; grid-template-columns:repeat(var(--days),minmax(46px,1fr)); font-variant-numeric:tabular-nums; }
+.trend-day { text-align:center; padding-bottom:6px; font-size:13px; }
+.trend-day:hover,.trend-day:focus { background:#3984ed12; }
+.trend-column { height:250px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:4px; margin-bottom:8px; border-bottom:1px solid #94a3b866; background:repeating-linear-gradient(to top,transparent 0 49px,#94a3b828 49px 50px); }
+.trend-column span { width:min(56%,58px); min-height:3px; background:linear-gradient(#5199e9,#225cb6); border-radius:5px 5px 0 0; }
+.trend-day:last-child span { background:#059669; }
+.trend-column span.gap { background:#94a3b866; }
+.vendor-row { display:grid; grid-template-columns:minmax(120px,30%) 1fr 55px 60px; align-items:center; gap:12px; margin:13px 0; font-size:14px; overflow-wrap:anywhere; }
+.vendor-row div { background:#94a3b826; border-radius:5px; }
+.vendor-row i { display:block; height:10px; border-radius:5px; background:#3881d8; }
+.vendor-row b,.vendor-row span:last-child { text-align:right; }

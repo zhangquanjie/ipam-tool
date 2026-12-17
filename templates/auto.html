@@ -54,15 +54,15 @@
             <tr>
                 <td><input type="checkbox" name="ids" value="{{x.id}}"></td>
                 <td class="mono">{{x.ip}}</td>
-                <td class="mono">{{x.mac}}</td>
+                <td class="mono">{{x.mac}}{% if x.mac %}<small class="vendor-name">{{ x.mac|vendor }}</small>{% endif %}</td>
                 <td>{{x.vlan}}</td>
                 <td>{{x.interface}}</td>
                 <td class="mono">{{x.gateway}}</td>
                 <td class="mono">{{x.netmask}}</td>
                 <td class="mono">{{x.cidr}}</td>
                 <td>{{x.device.name}}<br><span class="muted">{{x.device.host}}</span></td>
-                <td>{{x.first_seen.strftime('%m-%d %H:%M')}}</td>
-                <td>{{x.last_seen.strftime('%m-%d %H:%M')}}</td>
+                <td>{{x.first_seen|local_time('%m-%d %H:%M')}}</td>
+                <td>{{x.last_seen|local_time('%m-%d %H:%M')}}</td>
                 <td>{{x.seen_count}}</td>
                 <td>
                     {% if x.is_in_ledger %}

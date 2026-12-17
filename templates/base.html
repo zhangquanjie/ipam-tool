@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>{{system_name}}</title>
-    <link rel="stylesheet" href="{{ url_for('static',filename='style.css',v='6.0') }}">
+    <link rel="stylesheet" href="{{ url_for('static',filename='style.css',v='6.0-trends') }}">
 </head>
 <body>
 <header>
@@ -17,10 +17,12 @@
         <a href="{{ url_for('ips.pool_manager') }}">地址池管理</a>
         <a href="{{ url_for('auto.auto_discovery') }}">自动获取</a>
         <a href="{{ url_for('auto.history') }}">历史接入</a>
+        <a href="{{ url_for('trends.index') }}">历史趋势</a>
 
         <a href="{{ url_for('monitor.events') }}">异常管理</a>
         <a href="{{ url_for('monitor.offline') }}">离线分析</a>
         {% if current_user.role=='admin' %}
+        <a href="{{ url_for('dhcp.index') }}">DHCP 绑定</a>
         <a href="{{ url_for('auto.devices') }}">采集设备</a>
         <a href="{{ url_for('system.settings') }}">系统设置</a>
         <a href="{{ url_for('auth.users') }}">用户</a>

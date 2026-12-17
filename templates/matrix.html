@@ -15,7 +15,7 @@
     {% for cell in cells %}
       {% if cell %}
         {% set x=cell.item %}
-        {% set detail=cell.ip ~ ' · ' ~ colors[cell.kind] ~ ' · MAC ' ~ (x.mac or '—') ~ ' · ' ~ (x.device_name or x.hostname or '设备未登记') ~ ' · ' ~ (x.owner or '负责人未登记') ~ ' · 最后发现 ' ~ (cell.stamp.strftime('%Y-%m-%d %H:%M UTC') if cell.stamp else '无记录') %}
+        {% set detail=cell.ip ~ ' · ' ~ colors[cell.kind] ~ ' · MAC ' ~ (x.mac or '—') ~ ' · ' ~ (x.mac|vendor if x.mac else '—') ~ ' · ' ~ (x.device_name or x.hostname or '设备未登记') ~ ' · ' ~ (x.owner or '负责人未登记') ~ ' · 最后发现 ' ~ (cell.stamp|local_time('%Y-%m-%d %H:%M') ~ ' ' ~ timezone_name if cell.stamp else '无记录') %}
         <a class="address-tile tile-{{ cell.kind }}" title="{{ detail }}" aria-label="{{ detail }}"
            {% if x %}href="{{ url_for('ips.edit_ip', iid=x.id, matrix=page) }}"{% endif %}>{{ cell.label }}</a>
       {% else %}<span class="address-tile tile-empty" aria-hidden="true"></span>{% endif %}

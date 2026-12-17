@@ -1,3 +1,6 @@
+from time_display import zones, local_time
+from datetime import timezone
+from models import dhcp_ips
 from .monitor import dashboard_counts
 from ipaddress import ip_address
 import secrets
@@ -24,7 +27,7 @@ def index():
     p = paginate(Subnet.query, Subnet, "cidr")
     used = query.filter_by(status="used").count()
     free = query.join(Subnet).filter(Subnet.address_mode == "pool", IPAddress.status == "free",
-        IPAddress.ip.notin_(db.select(NetworkEvent.ip).filter_by(active=True))).count()
+        IPAddress.ip.notin_(dhcp_ips()), IPAddress.ip.notin_(db.select(NetworkEvent.ip).filter_by(active=True))).count()
     chart = paginate(Subnet.query, Subnet, "cidr", key="chart")
     included = Subnet.query.all()
     caps = subnet_capacities(included)
@@ -49,7 +52,7 @@ def settings():
             set_setting("system_name", name); set_setting("scan_interval_minutes", str(iv))
             log("修改系统设置", f"{name}, scan={iv}m"); flash("系统设置已更新", "success")
         except Exception as e: flash(str(e), "danger")
-    return render_template("settings.html", scan_interval=setting("scan_interval_minutes", "10"),
+    return render_template("settings.html", zones=zones(), utc_now=datetime.now(timezone.utc), scan_interval=setting("scan_interval_minutes", "10"),
                            syslog_host=setting("syslog_host", ""), syslog_port=setting("syslog_port", "514"),
                            token=session.setdefault("syslog_token", secrets.token_hex(32)))
 
@@ -102,7 +105,7 @@ def backup_database():
         else:
             shutil.copy("instance/ipam.db", tmp.name)
         
-        filename = f"ipam_backup_{datetime.now().strftime('%Y%m%d_%H%M')}.sql"
+        filename = local_time(datetime.now(timezone.utc), "ipam_backup_%Y%m%d_%H%M.sql")
         log("备份数据库")
         return send_file(tmp.name, as_attachment=True, download_name=filename)
     except Exception as e:
@@ -161,4 +164,20 @@ def restore_database():
             try: os.remove(tmp_path)
             except: pass
             
+    return redirect(url_for("system.settings"))
+
+@system_bp.post("/settings/timezone")
+@login_required
+@admin_required
+def configure_timezone():
+    if not session.get("syslog_token") or request.form.get("token") != session["syslog_token"]:
+        abort(400)
+    name = request.form.get("timezone", "")
+    if name not in zones():
+        flash("无效的时区", "danger")
+    else:
+        old = setting("timezone", "UTC")
+        set_setting("timezone", name)
+        log("修改系统时区", f"{old} → {name}")
+        flash(f"系统显示时区已设为 {name}", "success")
     return redirect(url_for("system.settings"))

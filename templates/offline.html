@@ -22,11 +22,11 @@
 </section>
 <section class="card tablewrap">
   <table>
-    <tr><th>{{ sort('ip','IP') }}</th><th>{{ sort('mac','MAC') }}</th><th>设备名称</th><th>负责人</th><th>最后发现（UTC）</th><th>未发现时长</th><th>建议</th><th>操作</th></tr>
+    <tr><th>{{ sort('ip','IP') }}</th><th>{{ sort('mac','MAC') }}</th><th>设备名称</th><th>负责人</th><th>最后发现（{{ timezone_name }}）</th><th>未发现时长</th><th>建议</th><th>操作</th></tr>
     {% for x in pagination.items %}
     {% set stamp=stamps.get(x.id) %}{% set days=(now-stamp).days if stamp else none %}
-    <tr><td class="mono">{{ x.ip }}</td><td class="mono">{{ x.mac or '—' }}</td><td>{{ x.device_name or x.hostname }}</td><td>{{ x.owner }}</td>
-    <td>{{ stamp.strftime('%Y-%m-%d %H:%M') if stamp else '无采集记录' }}</td>
+    <tr><td class="mono">{{ x.ip }}</td><td class="mono">{{ x.mac or '—' }}{% if x.mac %}<small class="vendor-name">{{ x.mac|vendor }}</small>{% endif %}</td><td>{{ x.device_name or x.hostname }}</td><td>{{ x.owner }}</td>
+    <td>{{ stamp|local_time('%Y-%m-%d %H:%M') if stamp else '无采集记录' }}</td>
     <td>{{ (days|string ~ ' 天') if days else ('不足 1 天' if stamp else '未知') }}</td>
     <td>{{ '核实采集范围' if not stamp else ('核实后评估回收' if days>=90 else '联系负责人核查' if days>=30 else '关注离线原因' if days>=7 else '持续观察' if days else '近期活跃') }}</td>
     <td><a href="{{ url_for('auto.history',q=x.ip) }}">历史</a>　<a href="{{ url_for('ips.edit_ip',iid=x.id) }}">编辑</a></td></tr>

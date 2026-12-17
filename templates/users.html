@@ -17,7 +17,7 @@
         <tr>
             <td>{{ u.username }}</td>
             <td>{{ '管理员' if u.role == 'admin' else '普通用户' }}</td>
-            <td>{{ u.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+            <td>{{ u.created_at|local_time('%Y-%m-%d %H:%M') }}</td>
             <td>
                 <details class="password-edit">
                     <summary>修改密码</summary>

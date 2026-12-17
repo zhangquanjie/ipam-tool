@@ -17,6 +17,9 @@
 | 地址矩阵 | [routes/monitor.py](routes/monitor.py) · `matrix` | [矩阵](templates/matrix.html) |
 | IP 冲突、MAC 变化 | [monitoring.py](monitoring.py) · `analyze_scan` 负责判断，[routes/monitor.py](routes/monitor.py) · `events`、`handle_event` 负责查询与处理 | [异常管理](templates/events.html) |
 | 长期离线分析 | [routes/monitor.py](routes/monitor.py) · `last_observations`、`age_group`、`offline` | [离线分析](templates/offline.html) |
+| DHCP 静态绑定 | [routes/dhcp.py](routes/dhcp.py) · [同步与描述](dhcp_service.py) · [H3C 命令和解析](dhcp_h3c.py) | [DHCP 绑定](templates/dhcp.html) |
+| MAC 厂商识别 | [mac_vendor.py](mac_vendor.py) · 离线匹配 MA-S、MA-M 和 MA-L | [厂商库许可](registry/LICENSE-oui-data.txt) |
+| 历史趋势 | [routes/trends.py](routes/trends.py) · 接入统计，[dhcp_stats.py](dhcp_stats.py) · DHCP 每日快照 | [趋势图](templates/trends.html) |
 | 通用排序与分页 | [routes/lists.py](routes/lists.py) · `paginate` | [列表组件](templates/lists.html) |
 
 应用启动、数据库升级和蓝图注册在 [app.py](app.py)，数据模型在 [models.py](models.py)。修改导航栏请查看 [base.html](templates/base.html)，公共样式在 [style.css](static/style.css)。回归测试在 [test_pool.py](test_pool.py)。
@@ -95,3 +98,23 @@ display ip interface
 
 
 V5.2 update: 自动获取和历史接入增加后端分页，支持10/30/50/100/200条每页。
+
+## H3C DHCP 静态绑定
+
+管理员可在「采集设备」中配置 SSH 账号。原有 SNMP 模式可以保留。进入「DHCP 绑定」，按设备读取并核验 SSH 主机指纹，启用定时同步。需要支持 Comware 的 `display dhcp server pool` 回显，网页新增还需要查询租约和配置指定地址池的权限。新设备默认关闭，确认指纹后开启，扫描间隔沿用系统设置。
+
+- 同步硬件地址类型的 IPv4 静态绑定，客户端标识类型不转换为 MAC。按设备、池名、IP、MAC 保留本地描述，移除后可查历史。遇到通信或解析错误保留上次有效结果。
+- 网页新增先重新读取交换机，检查静态绑定和租约，再执行 `static-bind` 并回读核对。管理员在当前绑定列表展开“删除绑定”并确认后，系统先核对设备、地址池、IP、掩码及 MAC，再执行 `undo static-bind ip-address`，回读成功才将本地记录移入历史。不会自动替换绑定或执行整机 `save`。如提示结果未确认，请先点「立即同步」核对，不要直接重试。
+- 运行 `python -m unittest test_pool test_dhcp` 验证模拟交换机和独立内存数据库。
+
+## 系统时区
+
+在系统设置中选择 IANA 时区。系统时间戳按 UTC 存储，显示和接入历史每日分组使用所选时区。切换时区不会改写历史时间戳或人工填写的申请时间。转换逻辑位于 [time_display.py](time_display.py)。
+
+## 厂商识别和趋势统计
+
+- DHCP 绑定支持按设备、地址池、绑定状态及关键词组合查询，搜索支持 MAC 厂商名称。
+- 厂商数据来自 [oui-data 2.1.81](https://www.npmjs.com/package/oui-data/v/2.1.81) 的 IEEE 登记前缀和机构名称，离线文件为 registry/oui.json.gz。设备 MAC 不会发送给第三方。厂商代表地址段注册机构，可能与整机品牌不同。
+- 接入趋势基于保留的接入历史按本地日期去重，首次发现按自动发现记录的最早时间计算。统计最近 7、14 或 30 个日历日；切换时区后原有 DHCP 每日快照仍按采集时的当地日期保留。
+- DHCP 每日快照记录每台设备每个池当天最后一次成功同步的数量。已有设备首次升级用最近一次同步日期初始化，不推算更早日期。
+- 测试命令为 `python -m unittest test_pool test_dhcp test_trends`。

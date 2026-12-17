@@ -1,5 +1,21 @@
 {% extends 'base.html' %}{% block content %}<h1>系统设置</h1><div class="card"><form method="post" class="grid"><label>系统名称<input name="system_name" value="{{system_name}}" required></label><label>自动扫描间隔（分钟）<input name="scan_interval_minutes" type="number" min="1" value="{{scan_interval}}"></label><button>保存设置</button></form><p class="muted">扫描器每分钟检查一次是否到期，只扫描已启用且开启“自动扫描”的核心/汇聚设备。</p></div>
 <div class="card">
+<h2>系统时区</h2>
+<form method="post" class="grid" action="{{ url_for('system.configure_timezone') }}">
+    <input type="hidden" name="token" value="{{ token }}">
+    <label>显示时区
+        <select name="timezone" required>
+        {% for name in zones %}
+        <option value="{{ name }}" {{ 'selected' if name == timezone_name }}>{{ name }}{{ {'Asia/Dushanbe':' · 杜尚别 UTC+5','Asia/Shanghai':' · 北京 UTC+8','UTC':' · 世界协调时'}.get(name,'') }}</option>
+        {% endfor %}
+        </select>
+    </label>
+    <label>当前系统时间<input readonly value="{{ utc_now|local_time('%Y-%m-%d %H:%M:%S %z') }}"></label>
+    <button>保存时区</button>
+</form>
+<p class="muted">所有用户的采集时间、异常、审计日志和 DHCP 同步时间按所选时区显示。接入历史按当地日期分组，原始时间戳和手工录入的申请时间保持不变。</p>
+</div>
+<div class="card">
 <h2>Syslog 日志转发</h2>
 <form class="grid" method="post" action="{{ url_for('system.configure_syslog') }}">
     <input type="hidden" name="token" value="{{ token }}">

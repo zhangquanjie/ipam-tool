@@ -2,7 +2,7 @@
 {% from 'lists.html' import pager, sort with context %}
 {% from 'meter.html' import meter, percent %}
 {% block content %}
-<h1>总览</h1>
+<div class="pagehead"><h1>总览</h1><a class="btn secondary" href="{{ url_for('trends.index') }}">历史趋势分析 ›</a></div>
 <div class="stats">
   {% for label,n,color in [('正式台账记录',total,'#4579cd'),('已使用',used,'#7461bb'),('地址池未使用',free,'#059669'),('自动发现对象',auto_total,'#0891b2'),('24 小时内发现',recent,'#d97706')] %}
   <div class="stat" style="border-top:3px solid {{ color }}"><b>{{ '{:,}'.format(n) }}</b><span>{{ label }}</span></div>

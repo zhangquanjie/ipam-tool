@@ -1,3 +1,4 @@
+from time_display import local_time, zone
 import os
 from flask import Flask
 from sqlalchemy import inspect, text
@@ -65,6 +66,8 @@ def bootstrap(app):
     with app.app_context():
         db.create_all()
         migrate_schema(app)
+        from dhcp_stats import seed_latest
+        seed_latest()
         
         # 初始化管理员账号
         admin = os.getenv("ADMIN_USERNAME", "admin")
@@ -101,9 +104,12 @@ def create_app():
         return db.session.get(User, int(user_id))
 
     # 全局模板变量注入 (所有HTML页面都能用)
+    from mac_vendor import vendor
+    app.jinja_env.filters["vendor"] = vendor
+    app.jinja_env.filters["local_time"] = local_time
     @app.context_processor
     def inject_settings():
-        return {"system_name": setting("system_name", "IPAM 地址管理")}
+        return {"timezone_name": zone().key, "system_name": setting("system_name", "IPAM 地址管理")}
 
     # 注入前端所需的文本拼接函数
     def copy_ledger_text(x):
@@ -132,6 +138,10 @@ def create_app():
     from routes.lists import link
     app.jinja_env.globals["link"] = link
     from routes.monitor import monitor_bp
+    from routes.dhcp import dhcp_bp
+    from routes.trends import trends_bp
+    app.register_blueprint(trends_bp)
+    app.register_blueprint(dhcp_bp)
     app.register_blueprint(monitor_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(system_bp)

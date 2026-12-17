@@ -6,7 +6,7 @@
 <div class="card">
     <h2>候选空闲 IP（{{ cap.free }} / {{ cap.total }}）</h2>
     {% if cap.last_seen %}
-    <p>本网段最近发现设备的时间为 {{ cap.last_seen.strftime('%Y-%m-%d %H:%M') }} UTC。</p>
+    <p>本网段最近发现设备的时间为 {{ cap.last_seen|local_time('%Y-%m-%d %H:%M') }} {{ timezone_name }}。</p>
     {% else %}
     <p><strong>近 30 天本网段没有自动发现记录，以下结果仅依据台账和网段配置。</strong></p>
     {% endif %}

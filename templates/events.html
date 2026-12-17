@@ -14,14 +14,14 @@
 </div>
 <section class="card tablewrap">
 <table>
-<tr><th>类型 / 状态</th><th>{{ sort('ip','IP') }}</th><th>原 MAC / MAC 1</th><th>{{ sort('mac','新 MAC / MAC 2') }}</th><th>{{ sort('last_seen','最后发现（UTC）') }}</th><th>采集证据</th><th>处理</th></tr>
+<tr><th>类型 / 状态</th><th>{{ sort('ip','IP') }}</th><th>原 MAC / MAC 1</th><th>{{ sort('mac','新 MAC / MAC 2') }}</th><th>{{ sort('last_seen','最后发现（' ~ timezone_name ~ '）') }}</th><th>采集证据</th><th>处理</th></tr>
 {% for e in pagination.items %}
 <tr><td><strong class="event-{{ e.kind }}">{{ names[e.kind] }}</strong><br>{{ states[e.state] }}</td>
 <td class="mono"><a href="{{ url_for('auto.history',q=e.ip) }}">{{ e.ip }}</a></td>
-<td class="mono">{{ e.previous }}</td><td class="mono">{{ e.mac }}</td>
-<td>{{ e.last_seen.strftime('%Y-%m-%d %H:%M:%S') }}<br>{{ e.occurrences }} 次</td>
-<td><details><summary>查看来源</summary>首次 {{ e.created_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC<br>{{ e.evidence }}</details></td>
-<td>{% if e.handled_by %}{{ e.handled_by }} · {{ e.handled_at.strftime('%m-%d %H:%M') }}<br>{{ e.note }}{% endif %}
+<td class="mono">{{ e.previous }}{% if e.previous %}<small class="vendor-name">{{ e.previous|vendor }}</small>{% endif %}</td><td class="mono">{{ e.mac }}{% if e.mac %}<small class="vendor-name">{{ e.mac|vendor }}</small>{% endif %}</td>
+<td>{{ e.last_seen|local_time('%Y-%m-%d %H:%M:%S') }}<br>{{ e.occurrences }} 次</td>
+<td><details><summary>查看来源</summary>首次 {{ e.created_at|local_time('%Y-%m-%d %H:%M:%S') }} {{ timezone_name }}<br>{{ e.evidence }}</details></td>
+<td>{% if e.handled_by %}{{ e.handled_by }} · {{ e.handled_at|local_time('%m-%d %H:%M') }}<br>{{ e.note }}{% endif %}
 {% if current_user.role=='admin' %}
 <details><summary>更新状态</summary>
 <form method="post" action="{{ url_for('monitor.handle_event',eid=e.id) }}{{ link() }}">

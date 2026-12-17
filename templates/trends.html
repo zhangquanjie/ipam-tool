@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>历史趋势分析</h1>
+<section class="card">
+  <div class="actions">
+  {% for k,title in names.items() %}
+    <a class="btn small {{ 'secondary' if metric!=k }}" href="{{ url_for('trends.index',metric=k,days=days,device=did,cidr=scope if metric!='dhcp' and k!='dhcp' else none,pool=scope if k==metric=='dhcp' else none) }}">{{ title }}</a>
+  {% endfor %}
+  </div>
+  <form class="dhcp-filters" method="get">
+    <input type="hidden" name="metric" value="{{ metric }}">
+    <label>统计周期<select name="days">{% for d in (7,14,30) %}<option value="{{ d }}" {{ 'selected' if d==days }}>最近 {{ d }} 天</option>{% endfor %}</select></label>
+    <label>采集设备<select name="device" onchange="this.form.querySelector('[data-scope]').value='';this.form.requestSubmit()">
+      <option value="">全部设备</option>
+      {% for d in devices %}<option value="{{ d.id }}" {{ 'selected' if d.id==did }}>{{ d.name }} · {{ d.host }}</option>{% endfor %}
+    </select></label>
+    <label>{{ '地址池' if metric=='dhcp' else '采集网段' }}
+      <select data-scope name="{{ 'pool' if metric=='dhcp' else 'cidr' }}"><option value="">全部</option>
+      {% for option in options %}<option value="{{ option }}" {{ 'selected' if option==scope }}>{{ option }}</option>{% endfor %}</select>
+    </label>
+    <button>查看趋势</button>
+  </form>
+  <div class="monitor-stats">
+    <a><b>{{ series[-1][metric] if series[-1][metric] is not none else '—' }}</b>今日截至目前</a>
+    <a><b>{{ '%+d'|format(change) if change is not none else '—' }}</b>较昨日增减</a>
+    <a><b>{{ peak if samples else '—' }}</b>区间峰值</a>
+    <a><b>{{ samples }} / {{ days }}</b>有记录的天数</a>
+  </div>
+  <div class="pagehead"><h2>{{ names[metric] }}</h2><span class="muted">{{ series[0].day }} 至 {{ series[-1].day }} · {{ timezone_name }}</span></div>
+  <div class="trend-scroll">
+    <div class="trend-bars" style="--days:{{ days }}">
+      {% for r in series %}
+      {% set n=r[metric] %}
+      <div class="trend-day" tabindex="0" title="{{ r.day }} · {{ n if n is not none else '无记录' }}">
+        <div class="trend-column">
+          <b>{{ n if n is not none else '—' }}</b>
+          <span class="{{ 'gap' if n is none }}" style="height:{{ (n or 0)*90/(peak or 1) }}%"></span>
+        </div>
+        <small>{{ r.day.strftime('%m/%d') }}</small>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% if metric == 'dhcp' %}
+  <p class="muted">每日取各地址池最后一次成功同步的静态硬件绑定数，再按筛选范围求和。从启用统计起记录，缺少快照的日期显示“—”。选择全部设备时，同名池会合计。</p>
+  {% else %}
+  <p class="muted">接入量按当地日期对历史记录中的 IP 或 MAC 去重，表示当天曾被发现的地址数。首次发现按当前筛选范围内保留的最早发现记录计算。今天尚未结束，“—”表示无记录。</p>
+  {% endif %}
+</section>
+{% if vendors %}
+<section class="card"><h2>接入终端 · 厂商分布</h2>
+  <p class="muted">本期共 {{ total_macs }} 个不同 MAC，展示数量最多的 10 类。按 IEEE 注册前缀识别，可能对应网卡厂商。本地管理地址无法可靠判断厂商。</p>
+  {% for name,n in vendors %}
+  <div class="vendor-row"><span>{{ name }}</span><div><i style="width:{{ n*100/vendors[0][1] }}%"></i></div><b>{{ n }}</b><span>{{ (100*n/total_macs)|round(1) }}%</span></div>
+  {% endfor %}
+</section>
+{% endif %}
+<section class="card tablewrap">
+  <h2>每日明细</h2>
+  <table><tr><th>日期</th>{% if metric=='dhcp' %}<th>静态绑定</th><th>有记录的设备数</th>{% else %}<th>接入 IP</th><th>接入 MAC</th><th>首次发现 MAC</th>{% endif %}</tr>
+  {% for r in series|reverse %}
+    <tr><td>{{ r.day }}</td>
+    {% for key in (('dhcp','devices') if metric=='dhcp' else ('ip','mac','new')) %}<td>{{ r[key] if r[key] is not none else '—' }}</td>{% endfor %}
+    </tr>
+  {% endfor %}
+  </table>
+</section>
+{% endblock %}

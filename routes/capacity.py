@@ -1,3 +1,4 @@
+from models import DhcpBinding
 from bisect import bisect_left, bisect_right
 from datetime import datetime, timedelta
 from ipaddress import ip_address, ip_network
@@ -85,7 +86,7 @@ def subnet_capacities(subnets):
     # IPs are globally unique in the ledger, including overlapping subnets.
     occupied = set(seen)
     unavailable = db.session.query(IPAddress.ip).filter(IPAddress.status != "free").union_all(
-        db.session.query(NetworkEvent.ip).filter_by(active=True))
+        db.session.query(NetworkEvent.ip).filter_by(active=True), db.session.query(DhcpBinding.ip).filter_by(active=True))
     for (raw,) in unavailable:
         try:
             occupied.add(ip_address(raw))

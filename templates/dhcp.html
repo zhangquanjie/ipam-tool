@@ -1,0 +1,138 @@
+{% extends 'base.html' %}
+{% from 'lists.html' import pager, sort, keep with context %}
+{% macro control(id,action,title) %}
+<form method="post" action="{{ url_for('dhcp.device_action',did=id,action=action) }}">
+<input type="hidden" name="token" value="{{ token }}"><button class="small secondary">{{ title }}</button>
+</form>
+{% endmacro %}
+{% block content %}
+<div class="pagehead"><h1>DHCP 静态绑定</h1><a href="{{ url_for('auto.devices') }}">管理采集设备与 SSH 账号</a></div>
+<section class="card">
+  <form class="dhcp-filters" method="get" id="dhcp-filter">{{ keep() }}
+    <label>交换机 / 采集设备
+      <select name="device" id="device-filter">
+        <option value="">全部设备</option>
+        {% for d in devices %}<option value="{{ d.id }}" {{ 'selected' if d.id==did }}>{{ d.name }} · {{ d.host }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>DHCP 地址池
+      <select name="pool" id="pool-filter">
+        <option value="">全部地址池</option>
+        {% for d in devices if (not did or d.id==did) and options[d.id] %}
+        <optgroup label="{{ d.name }}">
+          {% for name in options[d.id] %}<option data-device="{{ d.id }}" value="{{ name }}" {{ 'selected' if d.id==did and pool==name }}>{{ name }}{% if not did %} · {{ d.name }}{% endif %}</option>{% endfor %}
+        </optgroup>
+        {% endfor %}
+      </select>
+    </label>
+    <label>绑定状态<select name="status"><option value="active">当前绑定</option><option value="history" {{ 'selected' if not active }}>已移除的绑定</option></select></label>
+    <label>搜索<input name="q" value="{{ q }}" placeholder="IP、MAC、厂商、描述"></label>
+    <div class="actions"><button>筛选</button><a href="{{ url_for('dhcp.index') }}">重置</a></div>
+  </form>
+  <script>
+  const filters = document.getElementById('dhcp-filter');
+  const devicePicker = document.getElementById('device-filter');
+  const poolPicker = document.getElementById('pool-filter');
+  devicePicker.addEventListener('change', () => {
+      poolPicker.value = '';
+      filters.requestSubmit();
+  });
+  poolPicker.addEventListener('change', () => {
+      const owner = poolPicker.selectedOptions[0].dataset.device;
+      if (owner) devicePicker.value = owner;
+      filters.requestSubmit();
+  });
+  </script>
+  <div class="pagehead"><b>筛选结果 · {{ pagination.total }} 条</b>
+    <a href="{{ url_for('trends.index',metric='dhcp',device=did,pool=pool) }}">查看绑定数量趋势 ›</a>
+  </div>
+  {% for d in devices if not did or d.id==did %}
+  {% set src=sources.get(d.id) %}
+  <div class="pool-title">
+    <div><strong>{{ d.name }}</strong>　{{ d.host }}
+      <small>{{ '设备停用' if not d.enabled else ('已启用' if src and src.enabled else '未启用') }}</small>
+      <div class="muted">{{ src.message if src else '先核验 SSH 主机指纹，再启用同步' }}
+        {% if src and src.last_success %} · 最近成功 {{ src.last_success|local_time('%Y-%m-%d %H:%M') }} {{ timezone_name }}{% endif %}</div>
+    </div>
+    <div class="actions">
+    {% if src and src.enabled %}
+      {% if d.enabled %}{{ control(d.id,'sync','立即同步') }}{% endif %}
+      {{ control(d.id,'disable','暂停同步') }}
+      {% if d.enabled and src.pools %}<a class="btn small" href="{{ url_for('dhcp.index',device=d.id,pool=pool if d.id==did else '') }}#add" onclick="if(document.getElementById('add')) document.getElementById('add').open=true" >新增绑定</a>{% endif %}
+    {% elif d.enabled %}
+      {% if session.get('dhcp_host') and session.dhcp_host[0]==d.id %}
+        <span class="mono">请核验 {{ session.dhcp_host[3] }}</span>{{ control(d.id,'enable','指纹正确，启用同步') }}
+      {% else %}{{ control(d.id,'check','读取 SSH 指纹') }}{% endif %}
+    {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+  <p class="muted">按系统扫描间隔独立读取 DHCP 配置，不改变 SNMP 采集方式。描述保存在 IPAM。交换机移除绑定后可在历史中查询，暂停同步会保留上次结果。</p>
+</section>
+{% if selected and selected.enabled and selected.device.enabled and selected.pools %}
+<details class="card" id="add"><summary>新增绑定 · {{ selected.device.name }}</summary>
+  <h2>新增绑定 · {{ selected.device.name }}（{{ selected.device.host }}）</h2>
+  <form method="post" class="grid" action="{{ url_for('dhcp.device_action',did=did,action='add') }}" id="binding-form">
+    <input type="hidden" name="token" value="{{ token }}">
+    <label>交换机地址池<select name="pool" required><option value="">请选择地址池</option>
+    {% for key,info in selected.pools.items() %}
+      <option value="{{ key }}" {{ 'selected' if pool==key }}>{{ key }}　{{ info.networks|join('、') }}</option>
+    {% endfor %}</select></label>
+    <label>IPv4 地址<input name="ip" required maxlength="15" placeholder="192.168.1.20"></label>
+    <label>子网掩码<input name="mask" required maxlength="15" placeholder="255.255.255.0 或 24"></label>
+    <label>MAC 地址<input name="mac" required maxlength="17" placeholder="0011-2233-4455"></label>
+    <label>本地描述<input name="description" maxlength="500" placeholder="使用人、位置、设备用途"></label>
+    <button>检查并下发到交换机</button>
+  </form>
+  <p class="muted">只新增绑定，不覆盖已有绑定。下发后回读运行配置，不执行整机 save。需要持久化时，请按现有变更流程保存交换机配置。</p>
+  <script>
+    document.getElementById('binding-form').addEventListener('submit', function(e) {
+      const data = new FormData(this);
+      const msg = ['确认向 ' + {{ selected.device.host|tojson }} + ' 下发静态绑定？', data.get('pool'), data.get('ip')+' / '+data.get('mask'), data.get('mac')].join('\n');
+      if (!confirm(msg)) e.preventDefault();
+      else this.querySelector('button').disabled = true;
+    });
+    if (location.hash === '#add') document.getElementById('add').open = true;
+    window.addEventListener('hashchange', () => {
+        if (location.hash === '#add') document.getElementById('add').open = true;
+    });
+  </script>
+</details>
+{% endif %}
+<section class="card tablewrap">
+  {{ pager(pagination) }}
+  <table><tr><th>设备 / 地址池</th><th>{{ sort('ip','IP') }}</th><th>掩码</th><th>{{ sort('mac','MAC / 厂商') }}</th><th>本地描述</th><th>{{ sort('last_seen','最后同步（' ~ timezone_name ~ '）') }}</th><th>操作</th></tr>
+    {% for x in pagination.items %}
+    <tr>
+      <td><a href="{{ url_for('dhcp.index',device=x.device_id,pool=x.pool) }}">{{ x.device.name }}<br>{{ x.pool }}</a></td>
+      <td class="mono">{{ x.ip }}</td><td class="mono">{{ x.mask or '—' }}</td><td class="mono">{{ x.mac }}{% if x.mac %}<small class="vendor-name">{{ x.mac|vendor }}</small>{% endif %}</td>
+      <td>{{ x.description or '—' }}<details><summary>编辑描述</summary>
+      <form method="post" action="{{ url_for('dhcp.description',bid=x.id) }}{{ link() }}">
+      <input type="hidden" name="token" value="{{ token }}">
+      <textarea name="description" maxlength="500">{{ x.description }}</textarea><button class="small">保存描述</button></form></details></td>
+      <td>{{ x.last_seen|local_time('%Y-%m-%d %H:%M') }}</td>
+      <td>
+        {% if x.active and x.device.enabled and sources.get(x.device_id) and sources[x.device_id].enabled %}
+        <details>
+          <summary class="event-conflict" style="cursor:pointer">删除绑定</summary>
+          <form method="post" action="{{ url_for('dhcp.delete_binding',bid=x.id) }}{{ link() }}" style="min-width:210px">
+            <input type="hidden" name="token" value="{{ token }}">
+            <input type="hidden" name="host" value="{{ x.device.host }}">
+            <input type="hidden" name="pool" value="{{ x.pool }}">
+            <input type="hidden" name="ip" value="{{ x.ip }}">
+            <input type="hidden" name="mask" value="{{ x.mask }}">
+            <input type="hidden" name="mac" value="{{ x.mac }}">
+            <p>将从 {{ x.device.name }}（{{ x.device.host }}）的 {{ x.pool }} 池删除以下绑定</p>
+            <p class="mono">{{ x.ip }}<br>{{ x.mac }}</p>
+            <p>保留本地历史和描述，不清除当前租约，不执行整机保存。</p>
+            <button class="danger small" name="confirm" value="delete">确认从交换机删除</button>
+          </form>
+        </details>
+        {% elif x.active %}同步已暂停{% else %}已移除{% endif %}
+      </td>
+    </tr>
+    {% else %}<tr><td colspan="7">暂无匹配的硬件地址绑定。</td></tr>{% endfor %}
+  </table>
+  {{ pager(pagination) }}
+</section>
+{% endblock %}

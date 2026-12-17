@@ -136,3 +136,40 @@ class NetworkEvent(db.Model):
     handled_by = db.Column(db.String(64))
     handled_at = db.Column(db.DateTime)
     note = db.Column(db.String(255), default="")
+
+
+class DhcpSource(db.Model):
+    device_id = db.Column(db.Integer, db.ForeignKey("network_device.id", ondelete="CASCADE"), primary_key=True)
+    device = db.relationship("NetworkDevice")
+    enabled = db.Column(db.Boolean, nullable=False, default=False)
+    fingerprint = db.Column(db.String(100), nullable=False)
+    pools = db.Column(db.JSON, default=dict)
+    last_attempt = db.Column(db.DateTime)
+    last_success = db.Column(db.DateTime)
+    message = db.Column(db.String(255), default="")
+
+
+class DhcpBinding(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    device_id = db.Column(db.Integer, db.ForeignKey("network_device.id", ondelete="CASCADE"), index=True)
+    device = db.relationship("NetworkDevice")
+    pool = db.Column(db.String(128), nullable=False)
+    ip = db.Column(db.String(64), nullable=False, index=True)
+    mask = db.Column(db.String(15), nullable=False, default="")
+    mac = db.Column(db.String(64), nullable=False, index=True)
+    description = db.Column(db.String(500), nullable=False, default="")
+    active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    last_seen = db.Column(db.DateTime)
+    __table_args__ = (db.UniqueConstraint("device_id", "pool", "ip", "mac"),)
+
+
+def dhcp_ips():
+    return db.select(DhcpBinding.ip).filter_by(active=True)
+
+
+class DhcpDaily(db.Model):
+    day = db.Column(db.Date, primary_key=True)
+    device_id = db.Column(db.Integer, db.ForeignKey("network_device.id", ondelete="CASCADE"), primary_key=True)
+    pool = db.Column(db.String(128), primary_key=True)
+    bindings = db.Column(db.Integer, nullable=False)
+    observed_at = db.Column(db.DateTime, nullable=False)

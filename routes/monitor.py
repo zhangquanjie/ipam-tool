@@ -1,3 +1,4 @@
+from models import dhcp_ips, DhcpBinding
 from datetime import datetime, timedelta
 from ipaddress import ip_network
 import secrets
@@ -142,6 +143,7 @@ def matrix(sid):
         NetworkEvent.active.is_(True), NetworkEvent.ip.in_(ips))}
     cap = subnet_capacities([subnet])[sid]
     cutoff = datetime.utcnow() - timedelta(days=7)
+    bound_ips = set(db.session.scalars(dhcp_ips().where(DhcpBinding.ip.in_(ips))))
     cells = []
     counts = {}
     for addr in addresses:
@@ -155,7 +157,7 @@ def matrix(sid):
             kind = "conflict"
         elif not x:
             kind = "unknown"
-        elif ip == subnet.gateway or x.status == "reserved":
+        elif ip == subnet.gateway or x.status == "reserved" or (x.status == "free" and ip in bound_ips):
             kind = "reserved"
         elif x.status == "free":
             kind = "seen" if addr in cap.blocked else "free"

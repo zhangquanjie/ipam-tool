@@ -32,8 +32,8 @@
         {% for x in pagination.items %}
         <tr>
             <td class="mono">{{ x.ip }}</td>
-            <td class="mono">{{ x.mac or '—' }} {% if x.arp_mac and x.mac == x.arp_mac %}<small>ARP</small>{% endif %}</td>
-            <td>{% if x.ip in conflicts %}<a class="event-conflict" href="{{ url_for('monitor.events',q=x.ip,state='all',kind='conflict') }}">疑似冲突</a>{% else %}<span class="badge {{ x.status }}">{{ {'used':'已使用','free':'未使用','reserved':'保留','offline':'离线'}.get(x.status,x.status) }}</span>{% endif %}</td>
+            <td class="mono">{{ x.mac or '—' }} {% if x.arp_mac and x.mac == x.arp_mac %}<small>ARP</small>{% endif %}{% if x.mac %}<small class="vendor-name">{{ x.mac|vendor }}</small>{% endif %}</td>
+            <td>{% if x.ip in conflicts %}<a class="event-conflict" href="{{ url_for('monitor.events',q=x.ip,state='all',kind='conflict') }}">疑似冲突</a>{% elif x.ip in reserved and x.status=='free' %}<span class="badge reserved">DHCP 静态绑定</span>{% else %}<span class="badge {{ x.status }}">{{ {'used':'已使用','free':'未使用','reserved':'保留','offline':'离线'}.get(x.status,x.status) }}</span>{% endif %}</td>
             <td>{{ x.device_name }}</td><td>{{ x.vlan }}</td><td>{{ x.location }}</td><td>{{ x.owner }}</td><td>{{ x.purpose }}</td>
             <td><div class="actions"><a class="btn small" href="{{ url_for('ips.edit_ip',iid=x.id) }}">编辑</a>
             <button class="secondary small" onclick="copyInfo(this)" data-copy="{{ x.ip }} {{ x.mac }} {{ x.device_name }}">一键复制</button></div></td>
