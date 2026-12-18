@@ -104,7 +104,7 @@ def audit():
     p = paginate(AuditLog.query.order_by(AuditLog.id.desc()), AuditLog)
     return render_template("audit.html", logs=p.items, pagination=p)
 
-@system_bp.route("/backup")
+@system_bp.post("/backup")
 @login_required
 @admin_required
 def backup_database():

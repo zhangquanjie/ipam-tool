@@ -1,38 +1,80 @@
 {% extends 'base.html' %}
 {% from 'lists.html' import pager, sort, keep with context %}
 {% block content %}
-<h1>用户管理</h1>
+<div class="pagehead"><h1>用户管理</h1><a href="/security#accounts">更改角色与重置动态口令 ›</a></div>
+<section class="card tablewrap">
+    <h2>角色权限与操作范围</h2>
+    <table class="role-guide">
+        <tr><th>角色</th><th>可执行的操作</th><th>限制</th><th>动态口令</th></tr>
+        <tr><td><strong>管理员</strong></td><td>管理用户与权限、网段、台账、采集设备、DHCP、异常、系统设置、安全审计和备份恢复。</td>
+        <td>查看台账密码、下发 DHCP 配置等敏感操作须再次验证管理员密码。</td><td><strong>强制绑定</strong></td></tr>
+        <tr><td><strong>操作员</strong></td><td>拥有只读用户的全部查看权限。可新增手工台账、编辑台账和地址池记录、将单条自动发现记录加入台账（可能自动生成所属网段）。</td>
+        <td>不能删除或批量导入记录、查看或修改设备密码、管理网段与采集设备、下发 DHCP 配置、处理异常或管理系统。</td><td>可选</td></tr>
+        <tr><td><strong>只读用户</strong></td><td>查看总览、网段、台账、地址池、自动发现、历史趋势及异常，查找空闲 IP，导出不含密码的台账。</td>
+        <td>不能新增、修改、删除或导入业务数据，不能查看密码、管理设备或配置系统。</td><td>可选</td></tr>
+    </table>
+    <p class="muted">角色权限适用于全部区域和设备。未启用动态口令的操作员、只读用户可直接使用账号和密码登录。启用后须先用激活码绑定验证器。</p>
+</section>
+<style>.role-guide td {white-space:normal;min-width:6em;line-height:1.65;vertical-align:top}.role-guide td:nth-child(2),.role-guide td:nth-child(3){width:40%;min-width:15em}</style>
 <div class="card">
-    <form method="post" class="grid">
+    <h2>创建用户</h2>
+    <p class="muted">密码至少 12 位，包含大写、小写、数字和符号中的至少三类。</p>
+    <form method="post" class="grid" id="create-user"><input type="hidden" name="_csrf" value="{{csrf()}}">
         <label>用户名<input name="username" required></label>
         <label>密码<input name="password" type="password" autocomplete="new-password" required></label>
-        <label>角色<select name="role"><option value="user">普通用户</option><option value="admin">管理员</option></select></label>
-        <button>创建用户</button>
+        <label>角色<select name="role"><option value="viewer">只读用户</option><option value="user">操作员</option><option value="admin">管理员</option></select></label>
+        <label class="check"><input name="enable_mfa" type="checkbox">启用动态口令 <small id="factor-hint">可选</small></label>
+        {{reauth()}}<button>创建用户</button>
     </form>
 </div>
+<script>
+(() => {
+ const form=document.getElementById('create-user');
+ const role=form.elements.role, mfa=form.elements.enable_mfa;
+ let optional=mfa.checked;
+ mfa.addEventListener('change',()=>optional=mfa.checked);
+ function update(){
+   const mandatory=role.value==='admin';
+   mfa.checked=mandatory || optional;
+   mfa.disabled=mandatory;
+   document.getElementById('factor-hint').textContent=mandatory?'管理员必须启用':'可选';
+ }
+ role.addEventListener('change',update);
+ update();
+})();
+</script>
 <div class="card tablewrap">
     <table>
-        <tr><th>用户名</th><th>角色</th><th>创建时间</th><th>操作</th></tr>
+        <tr><th>用户名</th><th>角色</th><th>动态口令</th><th>创建时间</th><th>操作</th></tr>
         {% for u in users %}
         <tr>
             <td>{{ u.username }}</td>
-            <td>{{ '管理员' if u.role == 'admin' else '普通用户' }}</td>
+            <td>{{role_names[u.role]}}</td>
+            <td>{{mfa_status(u,factors.get(u.id))}}{{' · 强制' if u.role=='admin'}}
+            {% if u.role in ('user','viewer') %}
+                {% set enabled=u.id in factors %}
+                <details><summary>{{'关闭动态口令' if enabled else '启用动态口令'}}</summary>
+                <form method="post" action="{{url_for('security.disable_mfa' if enabled else 'security.reset',uid=u.id)}}">
+                <input type="hidden" name="_csrf" value="{{csrf()}}">
+                <p>将注销该账号的现有会话。{{'之后只需密码登录。' if enabled else '请将激活码单独交给本人。'}}</p>
+                {{reauth()}}<button class="small">确认{{'关闭' if enabled else '启用'}}</button></form></details>
+            {% endif %}</td>
             <td>{{ u.created_at|local_time('%Y-%m-%d %H:%M') }}</td>
             <td>
                 <details class="password-edit">
                     <summary>修改密码</summary>
-                    <form method="post" action="{{ url_for('auth.change_password', uid=u.id) }}">
+                    <form method="post" action="{{ url_for('auth.change_password', uid=u.id) }}"><input type="hidden" name="_csrf" value="{{csrf()}}">
                         <strong>修改 {{ u.username }} 的密码</strong>
                         <input type="hidden" name="token" value="{{ password_token }}">
                         <label>当前管理员（{{ current_user.username }}）的密码<input type="password" name="current_password" autocomplete="current-password" required></label>
-                        <label>新密码（至少 8 位）<input type="password" name="new_password" autocomplete="new-password" minlength="8" required></label>
-                        <label>确认新密码<input type="password" name="confirm_password" autocomplete="new-password" minlength="8" required></label>
+                        <label>新密码（至少 12 位，包含三类字符）<input type="password" name="new_password" autocomplete="new-password" minlength="12" required></label>
+                        <label>确认新密码<input type="password" name="confirm_password" autocomplete="new-password" minlength="12" required></label>
                         <button>保存新密码</button>
                     </form>
                 </details>
                 {% if u.id != current_user.id %}
-                <form method="post" action="{{ url_for('auth.delete_user', uid=u.id) }}" onsubmit="return confirm('确认删除该用户？')">
-                    <button class="danger">删除</button>
+                <form method="post" action="{{ url_for('auth.delete_user', uid=u.id) }}" onsubmit="return confirm('确认删除该用户？')"><input type="hidden" name="_csrf" value="{{csrf()}}">
+                    {{reauth()}}<button class="danger">删除</button>
                 </form>
                 {% endif %}
             </td>

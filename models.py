@@ -253,3 +253,39 @@ class NasTransfer(db.Model):
     attempts = db.Column(db.Integer, default=0)
     updated = db.Column(db.DateTime, default=datetime.utcnow)
     __table_args__ = (db.UniqueConstraint("generation", "filename"),)
+
+
+class LoginFactor(db.Model):
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id",ondelete="CASCADE"),primary_key=True)
+    secret = db.Column(db.Text)
+    activation = db.Column(db.String(256))
+    setup_nonce = db.Column(db.String(64))
+    counter = db.Column(db.BigInteger,default=-1)
+
+
+class WebSession(db.Model):
+    id = db.Column(db.Integer,primary_key=True)
+    token = db.Column(db.String(64),unique=True,nullable=False)
+    user_id = db.Column(db.Integer,db.ForeignKey("user.id",ondelete="CASCADE"),nullable=False)
+    user = db.relationship("User")
+    ip = db.Column(db.String(64))
+    browser = db.Column(db.String(200))
+    started = db.Column(db.DateTime,default=datetime.utcnow)
+    seen = db.Column(db.DateTime,default=datetime.utcnow)
+
+
+class LoginEvent(db.Model):
+    id = db.Column(db.Integer,primary_key=True)
+    username = db.Column(db.String(128),index=True)
+    ip = db.Column(db.String(64),index=True)
+    stamp = db.Column(db.DateTime,default=datetime.utcnow,index=True)
+    result = db.Column(db.String(32))
+    counted = db.Column(db.Boolean,default=False)
+
+
+class AccessRule(db.Model):
+    id = db.Column(db.Integer,primary_key=True)
+    kind = db.Column(db.String(16),nullable=False)
+    value = db.Column(db.String(128),nullable=False)
+    expires = db.Column(db.DateTime)
+    __table_args__ = (db.UniqueConstraint("kind","value"),)

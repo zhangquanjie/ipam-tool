@@ -11,7 +11,7 @@
 </head>
 <body>
 <header>
-    <div class="brand">{{system_name}} <small class="version-tag">v6.0</small></div>
+    <div class="brand">{{system_name}} <small class="version-tag">v6.1.1</small></div>
     {% if current_user.is_authenticated %}
     <nav aria-label="主导航">
       <div class="nav-strip">
@@ -35,6 +35,7 @@
         <a href="{{ url_for('system.settings') }}">系统设置</a>
         <a href="{{ url_for('auth.users') }}">用户</a>
         <a href="{{ url_for('system.audit') }}">日志</a>
+        <a href="/security">安全中心</a>
         <a href="/changes">变更记录</a>
         {% endif %}
 
@@ -50,8 +51,8 @@
       <div class="nav-tools">
         <button class="theme-btn" title="切换明暗模式" aria-label="切换明暗模式" onclick="toggleTheme()">&#x1F319;</button>
         <button class="theme-btn" title="切换配色" aria-label="切换配色" onclick="nextTheme()">&#x1F3A8;</button>
-        <span>{{current_user.username}} / {{current_user.role}}</span>
-        <a href="{{ url_for('auth.logout') }}">退出</a>
+        <span>{{current_user.username}} / {{role_names.get(current_user.role,current_user.role)}}</span>
+        <form action="/logout" method="post"><input type="hidden" name="_csrf" value="{{csrf()}}"><button class="small secondary">退出</button></form>
       </div>
     </nav>
     {% endif %}

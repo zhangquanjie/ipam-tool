@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% from 'lists.html' import pager, sort, keep with context %}
 {% block content %}
+{% if current_user.role=='viewer' %}<p class="muted">当前为只读账号，不能进行台账修改。</p>{% endif %}
 <div class="pagehead">
     <h1>{% if mode == 'manual' %}手工地址台账{% elif mode == 'pool' %}地址池管理{% else %}IP 地址管理{% endif %}</h1>
     <div class="actions">
@@ -32,7 +33,7 @@
 
 <!-- 批量操作栏 -->
 <div class="bulkbar">
-    <form method="post" action="{{ url_for('ips.bulk_delete_ips') }}" onsubmit="return confirmBulk(this, '确定要批量删除选中的 {n} 条记录吗？')">
+    <form method="post" action="{{ url_for('ips.bulk_delete_ips') }}" onsubmit="return confirmBulk(this, '确定要批量删除选中的 {n} 条记录吗？')"><input type="hidden" name="_csrf" value="{{csrf()}}">
         <button class="danger small">批量删除</button>
     </form>
     <span class="muted" style="font-size: 13px;">可勾选多条记录后统一处理</span>
@@ -87,7 +88,7 @@
                             <button type="button" class="btn small copy-btn" onclick="copyInfo(this)" data-copy="{{ x.ip }} {{ x.mac }} {{ x.device_name }}">一键复制</button>
                             <a href="{{ url_for('ips.edit_ip', iid=x.id) }}" class="btn small">编辑</a>
                             {% if current_user.role == 'admin' %}
-                            <form method="post" action="{{ url_for('ips.delete_ip', iid=x.id) }}" onsubmit="return confirm('确定要删除该 IP 吗？');" style="margin:0;">
+                            <form method="post" action="{{ url_for('ips.delete_ip', iid=x.id) }}" onsubmit="return confirm('确定要删除该 IP 吗？');" style="margin:0;"><input type="hidden" name="_csrf" value="{{csrf()}}">
                                 <button class="danger small">删除</button>
                             </form>
                             {% endif %}

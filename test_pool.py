@@ -11,6 +11,25 @@ from scanner import save_discovery, scheduled_scan_tick
 from utils import set_setting
 
 
+from flask.testing import FlaskClient
+from models import LoginFactor
+from utils import encrypt_secret
+import pyotp
+
+
+class FormClient(FlaskClient):
+    def post(self,*args,**kwargs):
+        with self.session_transaction() as state:
+            token=state.setdefault("csrf","unit-test-csrf")
+        kwargs.setdefault("headers",{}).setdefault("X-CSRF-Token",token)
+        data=kwargs.setdefault("data",{})
+        if isinstance(data,dict):
+            data.setdefault("reauth","example-pass")
+            if args[0]=="/login":
+                data["otp"]=pyotp.TOTP(self.secret).now()
+        return super().post(*args,**kwargs)
+
+
 class PoolTest(unittest.TestCase):
     def setUp(self):
         with patch.dict(os.environ, DATABASE_URL="sqlite://"), patch("scanner.start_scheduler"):
@@ -26,7 +45,11 @@ class PoolTest(unittest.TestCase):
         self.device = NetworkDevice(name="router", host="10.0.0.1")
         db.session.add(self.device)
         db.session.commit()
+        self.app.test_client_class=FormClient
         self.client = self.app.test_client()
+        self.client.secret = pyotp.random_base32()
+        db.session.add(LoginFactor(user_id=user.id,secret=encrypt_secret(self.client.secret)))
+        db.session.commit()
         self.client.post("/login", data=dict(username="tester", password="example-pass"))
 
     def tearDown(self):
@@ -90,6 +113,8 @@ class PoolTest(unittest.TestCase):
             sock.settimeout(2)
             set_setting("syslog_host", "127.0.0.1")
             set_setting("syslog_port", str(sock.getsockname()[1]))
+            LoginFactor.query.first().counter=-1
+            db.session.commit()
             self.client.post("/login", data=dict(username="tester", password="example-pass"))
             msg = sock.recv(4096).decode()
             self.assertIn("登录成功", msg)

@@ -54,7 +54,7 @@ def index():
         pagination=dict(page=page,pages=pages,total=len(files),per_page=n))
 
 
-@backups_bp.get("/download/<name>")
+@backups_bp.post("/download/<name>")
 @login_required
 @admin_required
 def download(name):

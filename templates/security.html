@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% from 'lists.html' import pager with context %}
+{% block content %}
+<div class="pagehead"><h1>安全中心</h1><a href="/audit">操作日志 ›</a></div>
+<div class="monitor-stats">
+<a href="#sessions"><b>{{sessions|length}}</b>在线会话</a>
+<a href="#rules"><b>{{rules|length}}</b>生效中的访问规则</a>
+<a href="#accounts"><b>{{factors.values()|selectattr("secret")|rejectattr("activation")|list|length}} / {{users|length}}</b>已绑定动态口令</a>
+<a href="#events"><b>{{points[-1][2]}}</b>24 小时验证失败</a>
+</div>
+<section class="card"><h2>近七天登录与验证趋势</h2>
+{% for end,ok,bad in points %}
+<div style="display:flex;gap:14px;align-items:center;margin:10px 0"><small>{{end|local_time('%m-%d')}}</small>
+<div style="flex:1;display:flex;height:12px;border-radius:5px;overflow:hidden;background:#94a3b825">
+<span style="background:#059669;width:{{100*ok/([ok+bad,1]|max)}}%"></span>
+<span style="background:#dc2626;width:{{100*bad/([ok+bad,1]|max)}}%"></span></div><span>成功 {{ok}}　失败 {{bad}}</span></div>
+{% endfor %}
+<p class="muted">按过去 7 个连续 24 小时统计，绿色为登录成功，红色包含登录、激活和二次验证失败。5 分钟内失败 3 次显示验证码，单账号 5 次或单 IP 10 次暂停 15 分钟，24 小时内再次触发暂停 60 分钟。</p></section>
+<section class="card tablewrap" id="sessions"><h2>在线会话</h2>
+<p>当前来源 {{ip}}　闲置 30 分钟或登录满 8 小时自动过期。</p>
+<table><tr><th>用户 / IP</th><th>浏览器</th><th>登录时间</th><th>最近活动</th><th>操作</th></tr>
+{% for s in sessions %}<tr><td>{{s.user.username}} · {{s.ip}} {{'（当前）' if g.websession.id==s.id}}</td><td style="white-space:normal;max-width:320px">{{s.browser}}</td><td>{{s.started|local_time}}</td><td>{{s.seen|local_time}}</td>
+<td><form action="/security/revoke" method="post"><input type="hidden" name="_csrf" value="{{csrf()}}">{{reauth()}}<button name="id" value="{{s.id}}">下线</button></form></td></tr>{% endfor %}</table>
+<form class="tool-form" action="/security/revoke" method="post" onsubmit="return confirm('包括当前会话在内全部下线？')"><input type="hidden" name="_csrf" value="{{csrf()}}">{{reauth()}}<button class="danger" name="id" value="all">全部下线</button></form></section>
+<section class="card tablewrap" id="rules"><h2>访问控制与临时封禁</h2>
+<p>有允许规则时，仅允许匹配来源。拒绝规则优先。首次添加允许规则请先包括当前 IP。</p>
+<form method="post" action="/security/rules" class="tool-form"><input type="hidden" name="_csrf" value="{{csrf()}}"><select name="kind"><option value="allow">允许</option><option value="deny">拒绝</option></select>
+<input name="network" placeholder="IP 或 CIDR" required>{{reauth()}}<button>添加规则</button></form>
+<table><tr><th>类型</th><th>目标</th><th>到期时间</th><th>操作</th></tr>
+{% for r in rules %}<tr><td>{{{'account':'账号临时锁定','ip':'IP 临时封禁','deny':'拒绝','allow':'允许'}[r.kind]}}</td><td>{{r.value}}</td><td>{{r.expires|local_time if r.expires else '长期'}}</td>
+<td><form method="post" action="/security/rules/{{r.id}}/remove"><input type="hidden" name="_csrf" value="{{csrf()}}">{{reauth()}}<button>解除</button></form></td></tr>{% endfor %}</table></section>
+<section class="card tablewrap" id="accounts"><h2>账号权限与动态口令</h2><p>管理员必须绑定动态口令，操作员和只读用户可在用户管理中按账号启用或关闭。权限变更和口令重置会立即注销该用户的所有会话。</p>
+{% for u in users %}<p><b>{{u.username}}</b> · {{role_names[u.role]}} · {{mfa_status(u,factors.get(u.id))}}</p>
+{% if u.id!=current_user.id %}<form class="tool-form" action="/security/users/{{u.id}}/role" method="post"><input type="hidden" name="_csrf" value="{{csrf()}}">{{reauth()}}<select name="role">{% for k,v in [('viewer','只读用户'),('user','操作员'),('admin','管理员')] %}<option value="{{k}}" {{'selected' if u.role==k}}>{{v}}</option>{% endfor %}</select><button>修改权限</button>
+<button formaction="/security/users/{{u.id}}/reset" class="danger" onclick="return confirm('确认重置该账号的动态口令？')">{{'重置动态口令' if u.id in factors else '启用动态口令'}}</button></form>{% endif %}{% endfor %}</section>
+<section class="card tablewrap" id="events"><h2>登录与安全事件</h2><table><tr><th>时间</th><th>账号</th><th>来源</th><th>结果</th></tr>{% for e in pagination.items %}<tr><td>{{e.stamp|local_time}}</td><td>{{e.username}}</td><td>{{e.ip}}</td><td>{{e.result}}</td></tr>{% endfor %}</table>{{pager(pagination)}}</section>
+{% endblock %}

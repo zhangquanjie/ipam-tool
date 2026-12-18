@@ -1,13 +1,13 @@
-{% extends 'base.html' %}{% block content %}<h1>系统设置</h1><div class="card"><form method="post" class="grid"><label>系统名称<input name="system_name" value="{{system_name}}" required></label><label>自动扫描间隔（分钟）<input name="scan_interval_minutes" type="number" min="1" value="{{scan_interval}}"></label><button>保存设置</button></form><p class="muted">扫描器每分钟检查一次是否到期，只扫描已启用且开启“自动扫描”的核心/汇聚设备。</p></div>
+{% extends 'base.html' %}{% block content %}<h1>系统设置</h1><div class="card"><form method="post" class="grid"><input type="hidden" name="_csrf" value="{{csrf()}}"><label>系统名称<input name="system_name" value="{{system_name}}" required></label><label>自动扫描间隔（分钟）<input name="scan_interval_minutes" type="number" min="1" value="{{scan_interval}}"></label><button>保存设置</button></form><p class="muted">扫描器每分钟检查一次是否到期，只扫描已启用且开启“自动扫描”的核心/汇聚设备。</p></div>
 <div class="card">
 <h2>地址容量预警</h2>
-<form class="grid" method="post" action="/capacity-limits">
+<form class="grid" method="post" action="/capacity-limits"><input type="hidden" name="_csrf" value="{{csrf()}}">
 <input type="hidden" name="token" value="{{token}}">
 {% for key,label in [('warning','关注'),('low','紧张'),('critical','严重')] %}
 <label>{{label}} · 余量低于 (%)<input type="number" name="{{key}}" min="1" max="100" required value="{{limits[loop.index0]}}"></label>
 {% endfor %}<button>保存预警阈值</button></form></div><div class="card">
 <h2>系统时区</h2>
-<form method="post" class="grid" action="{{ url_for('system.configure_timezone') }}">
+<form method="post" class="grid" action="{{ url_for('system.configure_timezone') }}"><input type="hidden" name="_csrf" value="{{csrf()}}">
     <input type="hidden" name="token" value="{{ token }}">
     <label>显示时区
         <select name="timezone" required>
@@ -23,7 +23,7 @@
 </div>
 <div class="card">
 <h2>Syslog 日志转发</h2>
-<form class="grid" method="post" action="{{ url_for('system.configure_syslog') }}">
+<form class="grid" method="post" action="{{ url_for('system.configure_syslog') }}"><input type="hidden" name="_csrf" value="{{csrf()}}">
     <input type="hidden" name="token" value="{{ token }}">
     <label>服务器 IP（留空关闭）<input name="host" value="{{ syslog_host }}"></label>
     <label>UDP 端口<input name="port" type="number" min="1" max="65535" required value="{{ syslog_port }}"></label>
@@ -35,10 +35,10 @@
 <div class="pagehead"><h2>数据备份与恢复</h2><a href="/backups/nas">NAS 异地备份 ›</a><a class="btn" href="/backups">定时备份与备份文件 ›</a></div>
 <p class="muted">建议定期备份数据库，恢复操作会覆盖当前数据，请谨慎操作。</p>
 <div class="actions">
-<a class="btn" href="/backup">立即备份数据库</a>
-<form method="post" action="/restore" enctype="multipart/form-data" style="display:flex;gap:10px;align-items:center">
+<form method="post" action="/backup"><input type="hidden" name="_csrf" value="{{csrf()}}">{{reauth()}}<button>立即备份数据库</button></form>
+<form method="post" action="/restore" enctype="multipart/form-data" style="display:flex;gap:10px;align-items:center"><input type="hidden" name="_csrf" value="{{csrf()}}">
 <input type="hidden" name="token" value="{{token}}">
-<input type="file" name="backup_file" accept=".sql">
+{{reauth()}}<input type="file" name="backup_file" accept=".sql">
 <button class="danger" onclick="return confirm('恢复将覆盖当前数据库，确认继续？')">恢复数据库</button>
 </form>
 </div>

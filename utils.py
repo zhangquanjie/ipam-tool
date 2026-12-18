@@ -15,7 +15,7 @@ from models import AuditLog, AppSetting
 
 def _fernet():
     # 使用 current_app 获取密钥，完美解耦
-    raw = hashlib.sha256(current_app.config["SECRET_KEY"].encode("utf-8")).digest()
+    raw = hashlib.sha256(current_app.config["DATA_KEY"].encode("utf-8")).digest()
     return Fernet(base64.urlsafe_b64encode(raw))
 
 def encrypt_secret(value):
@@ -28,7 +28,7 @@ def decrypt_secret(value):
     try:
         return _fernet().decrypt(value.encode("utf-8")).decode("utf-8")
     except (InvalidToken, ValueError):
-        return value
+        raise ValueError("凭据解密失败，请核对数据密钥") from None
 
 def admin_required(fn):
     @wraps(fn)
@@ -61,7 +61,7 @@ def forward_audit(operator, action, detail):
     host = setting("syslog_host", "")
     if not host:
         return False
-    source = request.remote_addr if has_request_context() else "scheduler"
+    source = request.environ.get("ipam.ip",request.remote_addr) if has_request_context() else "scheduler"
     try:
         send_syslog(host, int(setting("syslog_port", "514")), dict(
             user=operator, action=action, detail=detail, source=source))

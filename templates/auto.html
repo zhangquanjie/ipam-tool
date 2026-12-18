@@ -5,7 +5,7 @@
 <div class="pagehead">
     <h1>自动获取</h1>
     {% if current_user.role=='admin' %}
-    <form method="post" action="/devices/scan-all">
+    <form method="post" action="/devices/scan-all"><input type="hidden" name="_csrf" value="{{csrf()}}">
         <button>立即扫描全部核心</button>
     </form>
     {% endif %}
@@ -32,7 +32,7 @@
     </form>
 </div>
 
-<form id="autoBulkDelete" method="post" action="/auto/bulk-delete" onsubmit="return confirmBulk(this,'确认删除选中的 {n} 条自动获取记录吗？')">
+<form id="autoBulkDelete" method="post" action="/auto/bulk-delete" onsubmit="return confirmBulk(this,'确认删除选中的 {n} 条自动获取记录吗？')"><input type="hidden" name="_csrf" value="{{csrf()}}">
     <div class="bulkbar">
         {% if current_user.role=='admin' %}
         <button class="small" formaction="/auto/bulk-add-ledger" formmethod="post">批量加入台账</button>
@@ -93,7 +93,7 @@
 // 1. 一键加入台账逻辑
 function singleAddLedger(id){
     fetch('/auto/'+id+'/add-ledger',{
-        method:'POST'
+        method:'POST',headers:{'X-CSRF-Token':{{ csrf()|tojson }}}
     }).then(()=>location.reload());
 }
 

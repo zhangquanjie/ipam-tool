@@ -5,11 +5,11 @@
 <h2>{{ item.device.name }}（{{ item.device.host }}） · {{ item.pool }}</h2>
 <p>子网掩码　{{ info.mask }}　　MAC　{{ item.mac }} · {{ item.mac|vendor }}</p>
 <p>主机名　{{ info.host or '未知' }}　　接入接口　{{ info.interface or '未知' }}</p>
-<form method="post" onsubmit="return confirm('确认在该交换机地址池内将此 IP 与 MAC 转为静态绑定？')">
+<form method="post" onsubmit="return confirm('确认在该交换机地址池内将此 IP 与 MAC 转为静态绑定？')"><input type="hidden" name="_csrf" value="{{csrf()}}">
 <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="host" value="{{ item.device.host }}">
 {% for key in ('pool','ip','mac') %}<input type="hidden" name="{{key}}" value="{{item[key]}}">{% endfor %}
 <input type="hidden" name="mask" value="{{ info.mask }}">
 <label>本地描述<input name="description" maxlength="500" value="{{ info.host }}"></label>
 <p class="muted">提交时再次核对租约。不会清除现有租约、强制覆盖绑定或执行整机 save。</p>
-<button name="confirm" value="bind">确认转为静态绑定</button>
+{{reauth()}}<button name="confirm" value="bind">确认转为静态绑定</button>
 </form></div>{% endblock %}

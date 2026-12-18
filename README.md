@@ -1,4 +1,17 @@
-# IPAM 地址管理 v6.0
+# IPAM 地址管理 v6.1.1
+
+用户管理页显示角色权限。管理员强制绑定 TOTP。操作员及只读用户默认密码登录，可由管理员逐个启用动态口令。启用后不可跳过，关闭时注销该账号的全部会话。提升为管理员时，未绑定账号将收到一次性激活码。降级保留已绑定的动态口令。
+
+## V6.1 安全部署
+
+- [安全中心](routes/security.py) 管理动态口令、登录事件、在线会话、访问规则和角色。[security.py](security.py) 处理访问控制、限速、CSRF 和会话校验。
+- 新部署先在本机创建权限为 0600 的 .env。设置 IPAM_SESSION_KEY、IPAM_DATA_KEY、IPAM_DB_PASSWORD 三个独立随机值，各至少 32 字符，使用 URL 安全字符。另设 IPAM_ADMIN_USERNAME、IPAM_ADMIN_PASSWORD 和 IPAM_ACTIVATION。初始激活码至少 20 位随机字符，管理员密码至少 12 位且满足三类字符。完成初始化后移除初始密码和激活码并重建 Web 容器。通过 HTTPS 访问，首次登录凭初始密码和激活码绑定 TOTP 并更换密码。
+- IPAM_HOSTS 限制允许的域名。IPAM_TRUSTED_PROXIES 仅填会覆盖 X-Real-IP 的直属反向代理源地址。IPAM_CF_PROXIES 只用于该反代背后专用的受信 cloudflared 来源，启用后才会进一步读取 CF-Connecting-IP。均使用逗号分隔。不要信任任意公网来源。
+- 只有管理员可通过二次验证查看台账密码。导出不再包含密码值。恢复或下载备份、下发 DHCP 写操作和 NAS 配置等需要管理员再次输入密码。
+- 登录激活码失效或丢失验证器时，可信服务器管理员可以在项目目录运行 `docker compose exec web python security_admin.py recover 用户名`。此操作注销该用户会话并输出新激活码，原登录密码仍需提供。请单独安全交付。
+- 升级前离线备份数据库和对应密钥。旧版数据应先在副本验证 [security_admin.py](security_admin.py) 的 migrate 流程，迁移时停止旧应用写入。迁移使用旧 SECRET_KEY、NEW_DATA_KEY 和 ACTIVATION_CODE，适用仅有一个管理员的旧实例。多用户需逐个签发激活码。切勿直接替换 DATA_KEY 或用不匹配的密钥恢复备份。新会话密钥不应再使用旧密钥。
+- 定时备份不包含环境变量。将数据密钥单独离线保管，旧版备份仍需旧密钥及相应版本才能恢复。不要把 .env、激活码或运行中的生产配置提交到 Git。
+
 
 ## 按功能查找源码
 

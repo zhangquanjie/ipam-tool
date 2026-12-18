@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% block content %}
 <h1>{{ '编辑台账：' ~ item.ip ~ ' · ' ~ item.subnet.scope_label if item else '新增台账记录' }}</h1>
-<div class="card"><form method="post" class="grid">
+<div class="card"><form method="post" class="grid"><input type="hidden" name="_csrf" value="{{csrf()}}">
 {% if not item %}<label>IP地址<input name="ip" required placeholder="例如 192.168.1.10"></label><label>所属网段<select name="subnet_id" required><option value="">请选择</option>{% for s in subnets %}<option value="{{s.id}}">{{s.cidr}} - {{s.name}} · {{ s.scope_label }}</option>{% endfor %}</select></label>{% endif %}
 <label>状态<select name="status">{% for v,n in [('used','已使用'),('free','空闲'),('reserved','保留'),('offline','离线')] %}<option value="{{v}}" {% if item and item.status==v %}selected{% endif %}>{{n}}</option>{% endfor %}</select></label>
 <label>MAC地址<input name="mac" value="{{item.mac if item else ''}}" placeholder="00:11:22:33:44:55"></label>
@@ -10,7 +10,7 @@
 <label>登录方式<input name="login_method" value="{{item.login_method if item else ''}}" placeholder="SSH/Telnet/HTTP/HTTPS，可填写多个"></label>
 <label>登录端口<input name="login_ports" value="{{item.login_ports if item else ''}}" placeholder="例如 22/23/80/443"></label>
 <label>用户名<input name="login_username" value="{{item.login_username if item else ''}}"></label>
-<label>密码<div class="passwordbox"><input id="login_password" type="password" name="login_password" value="{{password_value}}" autocomplete="off"><button type="button" class="secondary small" onclick="togglePwd()">显示/隐藏</button></div></label>
+{% if current_user.role=="admin" %}<label>密码<div class="passwordbox"><input id="login_password" type="password" name="login_password" value="" placeholder="留空保留原密码" autocomplete="off"><button type="button" class="secondary small" onclick="togglePwd()">显示/隐藏</button></div></label>{% endif %}
 <label>设备位置<input name="location" value="{{item.location if item else ''}}" placeholder="例如 1号机房 A01机柜"></label>
 <label>负责人<input name="owner" value="{{item.owner if item else ''}}"></label>
 <label>用途<input name="purpose" value="{{item.purpose if item else ''}}"></label>
@@ -19,4 +19,6 @@
 <div class="wide form-actions"><button>保存</button><a class="btn secondary" href="{{ back or url_for('ips.ips_list') }}">返回</a></div>
 </form></div>
 <script>function togglePwd(){const x=document.getElementById('login_password');x.type=x.type==='password'?'text':'password';}</script>
-{% endblock %}
+{% if item and item.login_password and current_user.role=="admin" %}
+<form method="post" action="/security/reveal/{{item.id}}" class="card tool-form"><input type="hidden" name="_csrf" value="{{csrf()}}">{{reauth()}}<button>查看台账密码并记录审计</button></form>
+{% endif %}{% endblock %}

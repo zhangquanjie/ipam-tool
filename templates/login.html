@@ -1,1 +1,7 @@
-{% extends 'base.html' %}{% block content %}<div class="login card"><h1>登录 IPAM</h1><form method="post"><label>用户名<input name="username" required></label><label>密码<input name="password" type="password" required></label><button>登录</button></form></div>{% endblock %}
+{% extends 'base.html' %}{% block content %}
+<div class="login card"><h1>登录 IPAM</h1>
+<form method="post"><input type="hidden" name="_csrf" value="{{csrf()}}"><label>用户名<input name="username" maxlength="64" autocomplete="username" required></label>
+<label>密码<input name="password" type="password" maxlength="256" autocomplete="current-password" required></label>
+<label>动态口令 / 首次激活码<input name="otp" autocomplete="one-time-code" placeholder="未启用的账号可留空" maxlength="128"></label>
+{% if captcha %}<label>图片验证码<img src="data:image/svg+xml;base64,{{captcha}}" alt="验证码"><input name="captcha" autocomplete="off" required></label>{% endif %}
+<button>登录</button></form><p class="muted">管理员和已启用动态口令的账号必须填写。首次绑定用激活码，之后用验证器中的 6 位动态口令。</p></div>{% endblock %}

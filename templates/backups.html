@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pagehead"><h1>定时备份</h1><a class="btn" href="/backups/nas">NAS 异地备份 · {{ "已启用" if nas and nas.enabled else "未启用" }}</a><a href="/settings">返回系统设置</a></div>
 <section class="card"><h2>每日数据库备份 · {{timezone_name}}</h2>
-<form method="post" class="tool-form">
+<form method="post" class="tool-form"><input type="hidden" name="_csrf" value="{{csrf()}}">
 <input type="hidden" name="token" value="{{token}}">
 <label><input type="checkbox" name="enabled" {{'checked' if enabled}}> 启用自动备份</label>
 <label>每天 <input type="time" required name="clock" value="{{clock}}"></label>
@@ -13,11 +13,11 @@
 {% if last %}<p>{{last.created_at|local_time}} · {{last.action}} · {{last.detail}}</p>{% endif %}
 </section>
 <section class="card tablewrap"><div class="pagehead"><h2>服务器上的备份</h2>
-<form method="post"><input type="hidden" name="token" value="{{token}}"><button name="action" value="run">立即备份到服务器</button></form></div>
+<form method="post"><input type="hidden" name="_csrf" value="{{csrf()}}"><input type="hidden" name="token" value="{{token}}"><button name="action" value="run">立即备份到服务器</button></form></div>
 <p class="muted">文件含敏感业务数据，请妥善保管并定期下载到异地。数据库备份不包含应用密钥、部署配置和交换机配置。恢复请使用系统设置中的恢复入口。</p>
 <table><tr><th>完成时间</th><th>类型</th><th>文件名（UTC）</th><th>大小</th><th>操作</th></tr>
 {% for name,stamp,n in rows %}<tr><td>{{stamp|local_time}}</td><td>{{'自动' if name.startswith('auto_') else '手动'}}</td>
-<td>{{name}}</td><td>{{'%.2f'|format(n/1048576)}} MB</td><td><a href="{{url_for('backups.download',name=name)}}">下载</a>
-{% if nas and nas.enabled %}<form method="post" action="/backups/nas" style="display:inline"><input type="hidden" name="token" value="{{token}}"><input type="hidden" name="filename" value="{{name}}"><button class="small secondary" name="action" value="send">发送到 NAS</button></form>{% endif %}</td></tr>
+<td>{{name}}</td><td>{{'%.2f'|format(n/1048576)}} MB</td><td><form method="post" action="{{url_for('backups.download',name=name)}}"><input type="hidden" name="_csrf" value="{{csrf()}}">{{reauth()}}<button>下载</button></form>
+{% if nas and nas.enabled %}<form method="post" action="/backups/nas" style="display:inline"><input type="hidden" name="_csrf" value="{{csrf()}}"><input type="hidden" name="token" value="{{token}}"><input type="hidden" name="filename" value="{{name}}">{{reauth()}}<button class="small secondary" name="action" value="send">发送到 NAS</button></form>{% endif %}</td></tr>
 {% else %}<tr><td colspan="5">暂无备份</td></tr>{% endfor %}</table>{{pager(pagination)}}</section>
 {% endblock %}

@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: "admin"
       POSTGRES_USER: "admin"
-      POSTGRES_PASSWORD: "admin123"
+      POSTGRES_PASSWORD: "${IPAM_DB_PASSWORD:?Set a random URL-safe database password}"
     volumes:
       - ipam_db:/var/lib/postgresql/data
 
@@ -15,12 +15,16 @@ services:
     depends_on:
       - db
     ports:
-      - "8088:8000"
+      - "127.0.0.1:8088:8000"
     environment:
-      SECRET_KEY: "dd68597f78a823c54879e608f58d0b076cdd1c3fae4e25383c592f3136135239"
-      DATABASE_URL: "postgresql+psycopg://admin:admin123@db:5432/admin"
-      ADMIN_USERNAME: "admin"
-      ADMIN_PASSWORD: "admin123"
+      SECRET_KEY: "${IPAM_SESSION_KEY:?Set a random session key}"
+      DATA_KEY: "${IPAM_DATA_KEY:?Set a distinct data key}"
+      DATABASE_URL: "postgresql+psycopg://admin:${IPAM_DB_PASSWORD}@db:5432/admin"
+      ADMIN_USERNAME: "${IPAM_ADMIN_USERNAME:-admin}"
+      ADMIN_PASSWORD: "${IPAM_ADMIN_PASSWORD:-}"
+      IPAM_ACTIVATION: "${IPAM_ACTIVATION:-}"
+      IPAM_HOSTS: "${IPAM_HOSTS:-}"
+      IPAM_TRUSTED_PROXIES: "${IPAM_TRUSTED_PROXIES:-}"
     volumes:
       - /Docker/IPAM/data:/app/data
 

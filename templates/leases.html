@@ -12,7 +12,7 @@
 {% set run=runs.get(s.device_id) %}
 <div class="pool-title"><strong>{{ s.device.name }}</strong>
 <small>{{ run.message if run else '尚未采集' }} · 最近成功 {{ run.last_success|local_time if run else '—' }}</small>
-{% if s.enabled and s.device.enabled %}<form method="post" action="{{url_for('leases.update',did=s.device_id)}}{{link()}}"><input type="hidden" name="token" value="{{ token }}"><button class="small secondary">立即刷新</button></form>{% else %}已暂停{% endif %}</div>
+{% if s.enabled and s.device.enabled %}<form method="post" action="{{url_for('leases.update',did=s.device_id)}}{{link()}}"><input type="hidden" name="_csrf" value="{{csrf()}}"><input type="hidden" name="token" value="{{ token }}"><button class="small secondary">立即刷新</button></form>{% else %}已暂停{% endif %}</div>
 {% endfor %}
 <p class="muted">最近一次成功采集的快照，时间按 {{ timezone_name }} 显示。点击“详情 / 转静态”实时核对主机名、接口和绑定信息。</p>
 </section>

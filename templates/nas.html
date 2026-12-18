@@ -4,16 +4,16 @@
 <div class="pagehead"><h1>NAS 异地备份</h1><a href="/backups">本地备份与定时计划 ›</a></div>
 <section class="card">
 <div class="pagehead"><h2>{{'已启用' if target and target.enabled else '未启用'}}{% if target %} · {{protocols[cfg.protocol]}} · {{cfg.host}} · {{cfg.share}}{{cfg.folder}}{% endif %}</h2>
-{% if target and target.enabled %}<form method="post"><input type="hidden" name="token" value="{{token}}"><button class="secondary" name="action" value="disable">暂停异地备份</button></form>{% endif %}</div>
+{% if target and target.enabled %}<form method="post"><input type="hidden" name="_csrf" value="{{csrf()}}"><input type="hidden" name="token" value="{{token}}">{{reauth()}}<button class="secondary" name="action" value="disable">暂停异地备份</button></form>{% endif %}</div>
 <p>启用后，新生成的定时备份和手动服务器备份会自动上传。已有文件可在<a href="/backups">本地备份列表</a>中单独发送。NAS 上的文件不随本地轮换删除。</p>
 {% if target %}
 <p class="muted">上次连接校验 {{target.checked_at|local_time}}。请将 ZIP 密码离线保管。恢复时先用支持 AES-256 的工具解压，再通过系统设置恢复 SQL 文件。</p>
-<form class="tool-form" method="post" autocomplete="off"><input type="hidden" name="token" value="{{token}}">
+<form class="tool-form" method="post" autocomplete="off"><input type="hidden" name="_csrf" value="{{csrf()}}"><input type="hidden" name="token" value="{{token}}">
 <input type="password" required name="admin_password" autocomplete="current-password" placeholder="当前管理员登录密码"><button name="action" value="key">下载解压密码</button></form>
 {% endif %}
 </section>
 <details class="card" {{'open' if not target or not target.enabled}}><summary style="cursor:pointer">配置连接与测试</summary>
-<form class="grid" method="post" id="nas-config" autocomplete="off">
+<form class="grid" method="post" id="nas-config" autocomplete="off"><input type="hidden" name="_csrf" value="{{csrf()}}">
 <input type="hidden" name="token" value="{{token}}">
 <label>协议<select name="protocol">{% for k,v in protocols.items() %}<option value="{{k}}" {{'selected' if cfg.protocol==k}}>{{v}}</option>{% endfor %}</select></label>
 <label>服务器<input name="host" required value="{{cfg.host}}" placeholder="主机名或 IPv4"></label>
@@ -29,7 +29,7 @@
 {% for k in ['uid','gid'] %}<label data-for="nfs">{{k|upper}}<input type="number" name="{{k}}" min="0" value="{{cfg.get(k,65534)}}"></label>{% endfor %}
 <label class="wide">独立 ZIP 解压密码<input type="password" name="key" minlength="12" maxlength="128" autocomplete="new-password" placeholder="首次留空自动生成，后续留空沿用。更换前请保存旧密码"></label>
 <p class="wide muted">一次启用一个目的地。连接测试只读写随机文件，不传业务数据。保存时重新测试，成功后替换当前配置。更换目的地或解压密码后不再自动发送旧队列。</p>
-<button name="action" value="test" class="secondary">测试连接</button><button name="action" value="enable">验证并启用</button>
+{{reauth()}}<button name="action" value="test" class="secondary">测试连接</button><button name="action" value="enable">验证并启用</button>
 <p class="wide" role="status" id="probe-result"></p></form></details>
 <section class="card tablewrap"><div class="pagehead"><h2>传输记录</h2><a href="/backups/nas">刷新</a></div>
 <p class="muted">传输后回读校验。失败后每 30 分钟重试，最多重试 3 次。</p>

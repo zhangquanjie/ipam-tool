@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
 {% from 'lists.html' import pager, sort, keep with context %}
 {% macro control(id,action,title) %}
-<form method="post" action="{{ url_for('dhcp.device_action',did=id,action=action) }}">
-<input type="hidden" name="token" value="{{ token }}"><button class="small secondary">{{ title }}</button>
+<form method="post" action="{{ url_for('dhcp.device_action',did=id,action=action) }}"><input type="hidden" name="_csrf" value="{{csrf()}}">
+<input type="hidden" name="token" value="{{ token }}">{% if action=="enable" %}{{reauth()}}{% endif %}<button class="small secondary">{{ title }}</button>
 </form>
 {% endmacro %}
 {% block content %}
@@ -72,7 +72,7 @@
 {% if selected and selected.enabled and selected.device.enabled and selected.pools %}
 <details class="card" id="add"><summary>新增绑定 · {{ selected.device.name }}</summary>
   <h2>新增绑定 · {{ selected.device.name }}（{{ selected.device.host }}）</h2>
-  <form method="post" class="grid" action="{{ url_for('dhcp.device_action',did=did,action='add') }}" id="binding-form">
+  <form method="post" class="grid" action="{{ url_for('dhcp.device_action',did=did,action='add') }}" id="binding-form"><input type="hidden" name="_csrf" value="{{csrf()}}">
     <input type="hidden" name="token" value="{{ token }}">
     <label>交换机地址池<select name="pool" required><option value="">请选择地址池</option>
     {% for key,info in selected.pools.items() %}
@@ -82,7 +82,7 @@
     <label>子网掩码<input name="mask" required maxlength="15" placeholder="255.255.255.0 或 24"></label>
     <label>MAC 地址<input name="mac" required maxlength="17" placeholder="0011-2233-4455"></label>
     <label>本地描述<input name="description" maxlength="500" placeholder="使用人、位置、设备用途"></label>
-    <button>检查并下发到交换机</button>
+    {{reauth()}}<button>检查并下发到交换机</button>
   </form>
   <p class="muted">只新增绑定，不覆盖已有绑定。下发后回读运行配置，不执行整机 save。需要持久化时，请按现有变更流程保存交换机配置。</p>
   <script>
@@ -107,7 +107,7 @@
       <td><a href="{{ url_for('dhcp.index',device=x.device_id,pool=x.pool) }}">{{ x.device.name }}<br>{{ x.pool }}</a></td>
       <td class="mono">{{ x.ip }}</td><td class="mono">{{ x.mask or '—' }}</td><td class="mono">{{ x.mac }}{% if x.mac %}<small class="vendor-name">{{ x.mac|vendor }}</small>{% endif %}</td>
       <td>{{ x.description or '—' }}<details><summary>编辑描述</summary>
-      <form method="post" action="{{ url_for('dhcp.description',bid=x.id) }}{{ link() }}">
+      <form method="post" action="{{ url_for('dhcp.description',bid=x.id) }}{{ link() }}"><input type="hidden" name="_csrf" value="{{csrf()}}">
       <input type="hidden" name="token" value="{{ token }}">
       <textarea name="description" maxlength="500">{{ x.description }}</textarea><button class="small">保存描述</button></form></details></td>
       <td>{{ x.last_seen|local_time('%Y-%m-%d %H:%M') }}</td>
@@ -116,7 +116,7 @@
         <a class="btn small" href="{{url_for('dhcp.edit',bid=x.id)}}{{link()}}">编辑绑定</a>
         <details>
           <summary class="event-conflict" style="cursor:pointer">删除绑定</summary>
-          <form method="post" action="{{ url_for('dhcp.delete_binding',bid=x.id) }}{{ link() }}" style="min-width:210px">
+          <form method="post" action="{{ url_for('dhcp.delete_binding',bid=x.id) }}{{ link() }}" style="min-width:210px"><input type="hidden" name="_csrf" value="{{csrf()}}">
             <input type="hidden" name="token" value="{{ token }}">
             <input type="hidden" name="host" value="{{ x.device.host }}">
             <input type="hidden" name="pool" value="{{ x.pool }}">
@@ -126,7 +126,7 @@
             <p>将从 {{ x.device.name }}（{{ x.device.host }}）的 {{ x.pool }} 池删除以下绑定</p>
             <p class="mono">{{ x.ip }}<br>{{ x.mac }}</p>
             <p>保留本地历史和描述，不清除当前租约，不执行整机保存。</p>
-            <button class="danger small" name="confirm" value="delete">确认从交换机删除</button>
+            {{reauth()}}<button class="danger small" name="confirm" value="delete">确认从交换机删除</button>
           </form>
         </details>
         {% elif x.active %}同步已暂停{% else %}已移除{% endif %}

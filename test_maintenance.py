@@ -70,10 +70,10 @@ class Maintenance(unittest.TestCase):
             with sqlite3.connect(path) as conn:
                 self.assertEqual(conn.execute("select username from user").fetchone()[0],"tester")
             conn.close()
-            response=self.client.get("/backups/download/"+path.name)
+            response=self.client.post("/backups/download/"+path.name)
             self.assertEqual(response.data,path.read_bytes())
             response.close()
-            self.assertEqual(self.client.get("/backups/download/other.sql").status_code,404)
+            self.assertEqual(self.client.post("/backups/download/other.sql").status_code,404)
             with patch("backup_service.dump",side_effect=TimeoutError):
                 with self.assertRaises(RuntimeError):
                     run_backup()

@@ -2,7 +2,7 @@
 {% block content %}
 <h1>编辑网段</h1>
 <div class="card" style="max-width: 650px;">
-    <form method="post" class="grid">
+    <form method="post" class="grid"><input type="hidden" name="_csrf" value="{{csrf()}}">
         <label class="wide">名称
             <input name="name" value="{{ s.name }}" required placeholder="例如：办公网段">
         </label>

@@ -18,7 +18,7 @@
 <div class="card">
     <h2>2. 上传填写好的模板</h2>
     <p class="muted">保存为 CSV UTF-8，保留原始表头。资料留空会保留原值。申请时间格式为 YYYY-MM-DD HH:MM。</p>
-    <form method="post" enctype="multipart/form-data" class="uploadform">
+    <form method="post" enctype="multipart/form-data" class="uploadform"><input type="hidden" name="_csrf" value="{{csrf()}}">
         <input type="file" name="file" accept=".csv" required>
         <button>校验并导入</button>
     </form>

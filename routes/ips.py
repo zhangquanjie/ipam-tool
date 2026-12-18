@@ -6,10 +6,10 @@ from .lists import paginate, size
 from pool import hosts, boundaries, reserve_gateway, populate_pool, remove_placeholders
 from sqlalchemy.exc import IntegrityError
 from flask import abort, Blueprint, render_template, request, redirect, url_for, flash, send_file
-from flask_login import login_required
+from flask_login import login_required, current_user
 from extensions import db
 from models import Subnet, IPAddress, AutoDiscovery, NetworkEvent
-from utils import log, encrypt_secret, decrypt_secret, admin_required
+from utils import log, encrypt_secret, admin_required
 
 from subnet_scope import assign, choices, source
 
@@ -217,7 +217,7 @@ def edit_ip(iid):
             else url_for("ips.ips_list", subnet=item.subnet_id))
     if request.method == "POST": 
         apply_ip_form(item); db.session.commit(); log("修改IP", item.ip); flash("保存成功", "success"); return redirect(back)
-    return render_template("ip_form.html", item=item, back=back, subnets=Subnet.query.order_by(Subnet.cidr).all(), password_value=decrypt_secret(item.login_password))
+    return render_template("ip_form.html", item=item, back=back, subnets=Subnet.query.order_by(Subnet.cidr).all(), password_value="")
 
 @ips_bp.post("/ips/<int:iid>/delete")
 @login_required
@@ -260,7 +260,7 @@ def export_csv():
     output = io.StringIO(); w = csv.writer(output); w.writerow(EXPORT_COLUMNS)
     log("导出地址台账")
     for x in hosts(IPAddress.query, Subnet.query.filter_by(address_mode="pool").all()).order_by(IPAddress.subnet_id, IPAddress.id).all():
-        w.writerow([x.ip, x.mac, x.device_type, x.device_name, x.vlan, x.login_method, x.login_ports, x.login_username, decrypt_secret(x.login_password), x.location, x.owner, x.purpose, x.note, x.application_time.strftime("%Y-%m-%d %H:%M") if x.application_time else "", x.status, x.subnet.cidr, x.subnet.region, device_name(x.subnet)])
+        w.writerow([x.ip, x.mac, x.device_type, x.device_name, x.vlan, x.login_method, x.login_ports, x.login_username, "", x.location, x.owner, x.purpose, x.note, x.application_time.strftime("%Y-%m-%d %H:%M") if x.application_time else "", x.status, x.subnet.cidr, x.subnet.region, device_name(x.subnet)])
     return send_file(io.BytesIO(output.getvalue().encode("utf-8-sig")), mimetype="text/csv", as_attachment=True, download_name="ipam_export.csv")
 
 @ips_bp.get("/manual/import-template.csv")

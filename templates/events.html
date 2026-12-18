@@ -24,7 +24,7 @@
 <td>{% if e.handled_by %}{{ e.handled_by }} · {{ e.handled_at|local_time('%m-%d %H:%M') }}<br>{{ e.note }}{% endif %}
 {% if current_user.role=='admin' %}
 <details><summary>更新状态</summary>
-<form method="post" action="{{ url_for('monitor.handle_event',eid=e.id) }}{{ link() }}">
+<form method="post" action="{{ url_for('monitor.handle_event',eid=e.id) }}{{ link() }}"><input type="hidden" name="_csrf" value="{{csrf()}}">
 <input type="hidden" name="token" value="{{ token }}">
 <select name="state">{% for k,label in states.items() if k!='normal' or e.kind=='change' %}<option value="{{ k }}" {{ 'selected' if k==e.state }}>{{ label }}</option>{% endfor %}</select>
 <input name="note" value="{{ e.note }}" maxlength="255" placeholder="核查备注"><button class="small">保存</button>

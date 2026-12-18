@@ -5,7 +5,7 @@
 <h1>网段管理</h1>
 <div class="card">
     <h2>新增网段</h2>
-    <form method="post" class="grid">
+    <form method="post" class="grid"><input type="hidden" name="_csrf" value="{{csrf()}}">
         <label>名称
             <input name="name" required placeholder="办公网">
         </label>
@@ -80,7 +80,7 @@
                 <div style="display: flex; gap: 8px; align-items: center;">
                     <!-- 这里增加了【编辑】按钮 -->
                     <a href="{{ url_for('ips.edit_subnet', sid=s.id) }}" class="btn secondary" style="padding: 6px 12px; font-size: 13px;">编辑</a>
-                    <form method="post" action="{{ url_for('ips.delete_subnet', sid=s.id) }}" onsubmit="return confirm('确认删除整个网段及其台账记录？')" style="margin: 0;">
+                    <form method="post" action="{{ url_for('ips.delete_subnet', sid=s.id) }}" onsubmit="return confirm('确认删除整个网段及其台账记录？')" style="margin: 0;"><input type="hidden" name="_csrf" value="{{csrf()}}">
                         <button class="danger" style="padding: 6px 12px; font-size: 13px;">删除</button>
                     </form>
                 </div>

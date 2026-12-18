@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% block content %}
+<section class="card" style="max-width:540px;margin:auto"><h1>绑定动态口令</h1>
+<p>使用 Microsoft Authenticator 或 Google Authenticator 扫码添加账号。请勿转发二维码。页面 10 分钟内有效。</p>
+<img style="width:240px;background:white" src="data:image/svg+xml;base64,{{qr}}" alt="动态口令二维码">
+<details><summary>手动输入密钥</summary><code>{{secret}}</code></details>
+<form method="post"><input type="hidden" name="_csrf" value="{{csrf()}}">
+<label>验证器中的 6 位动态口令<input name="otp" inputmode="numeric" pattern="[0-9]{6}" required></label>
+<p>请设置与原密码不同的新密码，至少 12 位，至少包含大写、小写、数字和符号中的三类。</p>
+<label>新密码<input name="new_password" type="password" autocomplete="new-password" required minlength="12"></label>
+<label>确认新密码<input name="confirm_password" type="password" autocomplete="new-password" required></label>
+<button>验证并完成激活</button></form></section>{% endblock %}
