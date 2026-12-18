@@ -7,3 +7,5 @@ cryptography==45.0.5
 paramiko==3.5.1
 pysnmp==7.1.27
 APScheduler==3.10.4
+smbprotocol==1.17.0
+pyzipper==0.4.0

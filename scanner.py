@@ -294,7 +294,11 @@ def start_scheduler(app):
     from dhcp_service import scheduled_dhcp
     from lease_reader import scheduled_leases
     from capacity_alerts import scheduled_capacity
+    from backup_service import scheduled_backup
+    from nas_service import scheduled_nas
     scheduler = BackgroundScheduler(daemon=True)
+    scheduler.add_job(scheduled_nas, "interval", minutes=1, args=[app], id="nas", max_instances=1, coalesce=True)
+    scheduler.add_job(scheduled_backup, "interval", minutes=1, args=[app], id="backup", max_instances=1, coalesce=True)
     scheduler.add_job(scheduled_leases, "interval", minutes=1, args=[app], id="leases", max_instances=1, coalesce=True)
     scheduler.add_job(scheduled_capacity, "interval", minutes=5, args=[app], id="capacity", max_instances=1, coalesce=True)
     scheduler.add_job(scheduled_dhcp, "interval", minutes=1, args=[app], id="ipam_dhcp", max_instances=1, coalesce=True)

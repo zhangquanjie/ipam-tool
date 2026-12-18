@@ -1,0 +1,13 @@
+**
+!*.py
+!requirements.txt
+!routes/
+!routes/*.py
+!templates/
+!templates/*.html
+!static/
+!static/*.js
+!static/*.css
+!registry/
+!registry/LICENSE-oui-data.txt
+!registry/oui.json.gz

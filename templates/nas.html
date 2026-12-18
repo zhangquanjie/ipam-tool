@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% from 'lists.html' import pager with context %}
+{% block content %}
+<div class="pagehead"><h1>NAS 异地备份</h1><a href="/backups">本地备份与定时计划 ›</a></div>
+<section class="card">
+<div class="pagehead"><h2>{{'已启用' if target and target.enabled else '未启用'}}{% if target %} · {{protocols[cfg.protocol]}} · {{cfg.host}} · {{cfg.share}}{{cfg.folder}}{% endif %}</h2>
+{% if target and target.enabled %}<form method="post"><input type="hidden" name="token" value="{{token}}"><button class="secondary" name="action" value="disable">暂停异地备份</button></form>{% endif %}</div>
+<p>启用后，新生成的定时备份和手动服务器备份会自动上传。已有文件可在<a href="/backups">本地备份列表</a>中单独发送。NAS 上的文件不随本地轮换删除。</p>
+{% if target %}
+<p class="muted">上次连接校验 {{target.checked_at|local_time}}。请将 ZIP 密码离线保管。恢复时先用支持 AES-256 的工具解压，再通过系统设置恢复 SQL 文件。</p>
+<form class="tool-form" method="post" autocomplete="off"><input type="hidden" name="token" value="{{token}}">
+<input type="password" required name="admin_password" autocomplete="current-password" placeholder="当前管理员登录密码"><button name="action" value="key">下载解压密码</button></form>
+{% endif %}
+</section>
+<details class="card" {{'open' if not target or not target.enabled}}><summary style="cursor:pointer">配置连接与测试</summary>
+<form class="grid" method="post" id="nas-config" autocomplete="off">
+<input type="hidden" name="token" value="{{token}}">
+<label>协议<select name="protocol">{% for k,v in protocols.items() %}<option value="{{k}}" {{'selected' if cfg.protocol==k}}>{{v}}</option>{% endfor %}</select></label>
+<label>服务器<input name="host" required value="{{cfg.host}}" placeholder="主机名或 IPv4"></label>
+<label data-for="smb sftp webdav ftp">端口<input type="number" name="port" min="1" max="65535" value="{{cfg.port or 445}}"></label>
+<label data-for="smb nfs">共享名 / NFS 导出路径<input name="share" value="{{cfg.share}}" placeholder="Backup 或 /volume1/Backup"></label>
+<label>已存在的子目录<input name="folder" value="{{cfg.folder or '/'}}" placeholder="/IPAM"></label>
+<label data-for="smb sftp webdav ftp">账号<input name="user" value="{{cfg.user}}"></label>
+<label data-for="smb sftp webdav ftp">NAS 密码<input type="password" name="password" autocomplete="new-password" placeholder="连接不变时留空沿用"></label>
+<label data-for="ftp webdav"><input type="checkbox" name="tls" {{'checked' if cfg.tls}}> TLS（显式 FTPS / HTTPS）</label>
+<p data-for="ftp webdav" class="muted">关闭 TLS 时登录凭据会明文传输。WebDAV 使用 Basic 认证。</p>
+<label data-for="sftp">SSH 主机指纹<input name="pin" value="{{cfg.pin}}" placeholder="留空测试可获取 SHA256 指纹"></label>
+<label data-for="nfs">NFS 版本<select name="version"><option>3</option><option {{'selected' if cfg.version==4}}>4</option></select></label>
+{% for k in ['uid','gid'] %}<label data-for="nfs">{{k|upper}}<input type="number" name="{{k}}" min="0" value="{{cfg.get(k,65534)}}"></label>{% endfor %}
+<label class="wide">独立 ZIP 解压密码<input type="password" name="key" minlength="12" maxlength="128" autocomplete="new-password" placeholder="首次留空自动生成，后续留空沿用。更换前请保存旧密码"></label>
+<p class="wide muted">一次启用一个目的地。连接测试只读写随机文件，不传业务数据。保存时重新测试，成功后替换当前配置。更换目的地或解压密码后不再自动发送旧队列。</p>
+<button name="action" value="test" class="secondary">测试连接</button><button name="action" value="enable">验证并启用</button>
+<p class="wide" role="status" id="probe-result"></p></form></details>
+<section class="card tablewrap"><div class="pagehead"><h2>传输记录</h2><a href="/backups/nas">刷新</a></div>
+<p class="muted">传输后回读校验。失败后每 30 分钟重试，最多重试 3 次。</p>
+<table><tr><th>更新时间</th><th>来源文件</th><th>目的地</th><th>状态</th><th>次数</th><th>远程文件 / 详情</th></tr>
+{% for x in pagination.items %}<tr><td>{{x.updated|local_time}}</td><td>{{x.filename}}</td><td>{{x.destination}}</td>
+<td>{{'旧配置已停用' if target and x.generation!=target.generation and x.status in ['pending','running','retry'] else {'pending':'排队中','running':'传输中','retry':'等待重试','success':'已校验','failed':'失败'}[x.status]}}</td>
+<td>{{x.attempts}}</td><td>{{x.message}}</td></tr>{% else %}<tr><td colspan="6">暂无传输记录</td></tr>{% endfor %}</table>{{pager(pagination)}}</section>
+<script>
+const form=document.getElementById('nas-config'), ports={{ports|tojson}};
+function showOptions(reset){
+ const p=form.elements.protocol.value;
+ form.querySelectorAll('[data-for]').forEach(el=>{
+   const visible=el.dataset.for.split(' ').includes(p);
+   el.style.display=visible?'':'none';
+   el.querySelectorAll('input,select').forEach(input=>input.disabled=!visible);
+ });
+ if(reset){form.elements.port.value=ports[p];form.elements.tls.checked=p==='webdav';form.elements.password.value='';}
+}
+form.elements.protocol.addEventListener('change',()=>showOptions(true));
+form.elements.tls.addEventListener('change',()=>{if(form.elements.protocol.value==='webdav')form.elements.port.value=form.elements.tls.checked?443:80;});
+showOptions(false);
+form.addEventListener('submit',async event=>{
+ if(event.submitter?.value!=='test')return;
+ event.preventDefault();
+ const out=document.getElementById('probe-result');
+ const data=new FormData(form);
+ data.set('action','test');
+ const buttons=form.querySelectorAll('button');
+ buttons.forEach(b=>b.disabled=true);
+ out.textContent='正在验证连接和读写权限…';
+ try{
+  const response=await fetch(location.pathname,{method:'POST',body:data,headers:{'X-IPAM-Test':'1'}});
+  const result=await response.json();
+  out.textContent=result.message;
+ }catch{out.textContent='未收到测试结果，请刷新后重试。'}
+ finally{buttons.forEach(b=>b.disabled=false);}
+});
+</script>
+{% endblock %}

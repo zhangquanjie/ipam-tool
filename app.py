@@ -144,6 +144,15 @@ def create_app():
     from routes.monitor import monitor_bp
     from routes.dhcp import dhcp_bp
     from routes.trends import trends_bp
+    from routes.changes import changes_bp
+    from routes.backups import backups_bp
+    from change_history import identify_operator
+    app.before_request(identify_operator)
+    app.config["BACKUP_DIR"] = os.getenv("IPAM_BACKUP_DIR", os.path.join(app.root_path, "data", "backups"))
+    app.register_blueprint(changes_bp)
+    from routes.nas import nas_bp
+    app.register_blueprint(nas_bp)
+    app.register_blueprint(backups_bp)
     from routes.leases import leases_bp
     from routes.planning import planning_bp
     from routes.search import search_bp

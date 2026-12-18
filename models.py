@@ -220,3 +220,36 @@ class CapacityState(db.Model):
     subnet_id = db.Column(db.Integer, db.ForeignKey("subnet.id", ondelete="CASCADE"), primary_key=True)
     level = db.Column(db.String(16), nullable=False)
     changed = db.Column(db.DateTime, nullable=False)
+
+
+class ChangeRecord(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    operator = db.Column(db.String(128), nullable=False, index=True)
+    origin = db.Column(db.String(100), nullable=False)
+    category = db.Column(db.String(40), nullable=False, index=True)
+    operation = db.Column(db.String(12), nullable=False)
+    target = db.Column(db.Text, nullable=False)
+    changes = db.Column(db.JSON, nullable=False)
+
+
+class NasTarget(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    options = db.Column(db.JSON, nullable=False)
+    credentials = db.Column(db.Text, nullable=False)
+    archive_key = db.Column(db.Text, nullable=False)
+    enabled = db.Column(db.Boolean, default=False, nullable=False)
+    generation = db.Column(db.String(32), nullable=False)
+    checked_at = db.Column(db.DateTime)
+
+
+class NasTransfer(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    generation = db.Column(db.String(32), nullable=False)
+    filename = db.Column(db.String(100), nullable=False)
+    destination = db.Column(db.String(512), nullable=False)
+    status = db.Column(db.String(32), nullable=False, default="pending")
+    message = db.Column(db.String(200), default="")
+    attempts = db.Column(db.Integer, default=0)
+    updated = db.Column(db.DateTime, default=datetime.utcnow)
+    __table_args__ = (db.UniqueConstraint("generation", "filename"),)

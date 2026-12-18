@@ -32,11 +32,12 @@
 <p class="muted">本地保留操作日志，同时转发至 Syslog（local0.info）。UDP 不提供接收确认。</p>
 </div>
 <div class="card">
-<h2>数据备份与恢复</h2>
+<div class="pagehead"><h2>数据备份与恢复</h2><a href="/backups/nas">NAS 异地备份 ›</a><a class="btn" href="/backups">定时备份与备份文件 ›</a></div>
 <p class="muted">建议定期备份数据库，恢复操作会覆盖当前数据，请谨慎操作。</p>
 <div class="actions">
 <a class="btn" href="/backup">立即备份数据库</a>
 <form method="post" action="/restore" enctype="multipart/form-data" style="display:flex;gap:10px;align-items:center">
+<input type="hidden" name="token" value="{{token}}">
 <input type="file" name="backup_file" accept=".sql">
 <button class="danger" onclick="return confirm('恢复将覆盖当前数据库，确认继续？')">恢复数据库</button>
 </form>

@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% from 'lists.html' import pager, keep with context %}
+{% block content %}
+<div class="pagehead"><h1>操作变更记录</h1><a href="/audit">操作日志 ›</a></div>
+<div class="card">
+<form class="tool-form">{{keep()}}
+<input name="q" value="{{request.args.get('q','')}}" placeholder="IP、MAC、名称或变更内容">
+<input name="operator" value="{{request.args.get('operator','')}}" placeholder="操作人或 system">
+{% for key,title,options in [('category','全部模块',categories),('operation','全部操作',['新增','修改','删除'])] %}
+<select name="{{key}}" aria-label="{{title}}"><option value="">{{title}}</option>{% for v in options %}<option {{'selected' if request.args.get(key)==v}}>{{v}}</option>{% endfor %}</select>{% endfor %}
+<label>从 <input type="date" name="start" value="{{request.args.get('start','')}}"></label>
+<label>至 <input type="date" name="end" value="{{request.args.get('end','')}}"></label>
+<button>筛选</button><a href="/changes">重置</a></form>
+<p class="muted">记录启用后提交的数据变更。system 表示后台任务，登录、扫描摘要及失败记录请查看操作日志。密码和密钥仅显示更新状态。</p>
+</div>
+<div class="card tablewrap">
+<table><tr><th>时间 · {{timezone_name}}</th><th>操作人</th><th>模块 / 操作</th><th>对象</th><th>变更内容</th></tr>
+{% for x in pagination.items %}<tr><td>{{x.created_at|local_time}}</td><td>{{x.operator}}</td><td>{{x.category}} · {{x.operation}}</td><td>{{x.target}}</td>
+<td><details><summary style="cursor:pointer">{{x.changes.keys()|list|first}}{% if x.changes|length>1 %} 等 {{x.changes|length}} 项{% endif %} · 查看对比</summary>
+<table><tr><th>字段</th><th>变更前</th><th>变更后</th></tr>
+{% for name,pair in x.changes.items() %}<tr><td>{{name}}</td><td>{{pair[0] or '—'}}</td><td>{{pair[1] or '—'}}</td></tr>{% endfor %}</table>
+</details></td></tr>
+{% else %}<tr><td colspan="5">暂无匹配的变更记录</td></tr>{% endfor %}</table>{{pager(pagination)}}</div>
+{% endblock %}

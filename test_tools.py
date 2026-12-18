@@ -38,7 +38,7 @@ class Tools(unittest.TestCase):
             start_scheduler(self.app)
             scheduler.return_value.start.assert_called_once()
             self.assertEqual({c.kwargs["id"] for c in scheduler.return_value.add_job.call_args_list},
-                             {"leases","capacity","ipam_dhcp","ipam_auto_scan"})
+                             {"leases","capacity","ipam_dhcp","ipam_auto_scan","backup","nas"})
 
     def test_dashboard_hundred(self):
         for i in range(100):

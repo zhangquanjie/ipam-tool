@@ -65,8 +65,9 @@ def sync_pool(subnet=None, observed=None, did=None):
 
 def reserve_gateway(subnet):
     if subnet.gateway:
-        IPAddress.query.filter_by(subnet_id=subnet.id, ip=subnet.gateway, status="free").update(
-            {"status": "reserved"})
+        gateway = IPAddress.query.filter_by(subnet_id=subnet.id, ip=subnet.gateway, status="free").first()
+        if gateway:
+            gateway.status = "reserved"
 
 
 def populate_pool(subnet):

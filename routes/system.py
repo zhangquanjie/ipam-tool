@@ -108,25 +108,33 @@ def audit():
 @login_required
 @admin_required
 def backup_database():
+    from backup_service import dump
+    from pathlib import Path
     try:
-        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".sql")
-        tmp.close()
-        db_url = os.getenv("DATABASE_URL", "")
-        if db_url.startswith("postgresql"):
-            subprocess.run(["pg_dump", "-c", db_url.replace("postgresql+psycopg://","postgresql://"), "-f", tmp.name], check=True, capture_output=True)
-        else:
-            shutil.copy("instance/ipam.db", tmp.name)
-        
-        filename = local_time(datetime.now(timezone.utc), "ipam_backup_%Y%m%d_%H%M.sql")
-        log("备份数据库")
-        return send_file(tmp.name, as_attachment=True, download_name=filename)
-    except Exception as e:
-        flash("备份失败: " + str(e), "danger"); return redirect(url_for("system.settings"))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "ipam.sql"
+            dump(path)
+            filename = local_time(datetime.now(timezone.utc), "ipam_backup_%Y%m%d_%H%M.sql")
+            log("备份数据库")
+            stream = tempfile.SpooledTemporaryFile(max_size=1024*1024)
+            with path.open("rb") as source:
+                shutil.copyfileobj(source, stream)
+            stream.seek(0)
+            response = send_file(stream, as_attachment=True, download_name=filename)
+            response.cache_control.no_store = True
+            return response
+    except Exception as exc:
+        log("下载备份失败",type(exc).__name__)
+        flash("备份失败，请检查数据库连接及权限", "danger")
+        return redirect(url_for("system.settings"))
+
 
 @system_bp.route("/restore", methods=["POST"])
 @login_required
 @admin_required
 def restore_database():
+    if not session.get("syslog_token") or request.form.get("token") != session["syslog_token"]:
+        abort(400)
     file = request.files.get("backup_file")
     if not file:
         flash("请选择备份文件", "danger"); return redirect(url_for("system.settings"))
@@ -140,7 +148,8 @@ def restore_database():
         
         db_url = os.getenv("DATABASE_URL", "")
         if db_url.startswith("postgresql"):
-            # 1. 【核弹级清场】：强制踢出除当前进程外的所有 PostgreSQL 连接
+            from backup_service import compatible_header, pg_environment
+            compatible_header(tmp_path)
             try:
                 db.session.execute(text("""
                     SELECT pg_terminate_backend(pid) 
@@ -152,11 +161,12 @@ def restore_database():
                 db.session.rollback()
                 
             # 2. 释放当前连接池
+            db.session.remove()
             db.engine.dispose()
             
             # 3. 执行导入，并增加 120 秒防卡死超时机制
             result = subprocess.run(
-                ["psql", db_url.replace("postgresql+psycopg://","postgresql://"), "-f", tmp_path], 
+                ["psql", "-X", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-f", tmp_path], env=pg_environment(),
                 capture_output=True, text=True, timeout=120
             )
             if result.returncode != 0:
@@ -170,7 +180,7 @@ def restore_database():
     except subprocess.TimeoutExpired:
         flash("导入超时！可能因为后台数据库锁未能完全释放，请重启容器后重试。", "danger")
     except Exception as e:
-        flash("恢复失败: " + str(e), "danger")
+        flash("恢复失败，请检查备份文件、数据库版本及权限", "danger")
     finally:
         if tmp_path and os.path.exists(tmp_path):
             try: os.remove(tmp_path)
