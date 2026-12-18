@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="pagehead"><h1>编辑 DHCP 静态绑定</h1><a href="{{back}}">返回绑定列表</a></div>
+<section class="card">
+<h2>{{item.device.name}} · {{item.device.host}}</h2>
+<p>原绑定　{{item.pool}}　{{item.ip}}　{{item.mask or '未指定掩码'}}　{{item.mac}}</p>
+<form method="post" class="grid" id="edit-binding">
+<input type="hidden" name="token" value="{{token}}">
+<input type="hidden" name="version" value="{{revision}}">
+<label>交换机地址池<select name="pool" required>
+{% for key,info in source.pools.items() %}<option value="{{key}}" {{'selected' if key==item.pool}}>{{key}}　{{info.networks|join('、')}}</option>{% endfor %}
+</select></label>
+<label>IPv4 地址<input name="ip" required maxlength="15" value="{{item.ip}}"></label>
+<label>子网掩码<input name="mask" required maxlength="15" value="{{item.mask}}" placeholder="255.255.255.0 或 24"></label>
+<label>MAC 地址<input name="mac" required maxlength="17" value="{{item.mac}}"></label>
+<label class="wide">本地描述<textarea name="description" maxlength="500">{{item.description}}</textarea></label>
+<p class="wide muted">仅改描述时只保存到 IPAM。修改绑定将先撤销原绑定，再写入新绑定并回读，期间绑定可能短暂失效。不会清除现有租约、修改台账或执行整机 save。终端可能需要重新获取地址。</p>
+<button name="confirm" value="edit">保存并同步到交换机</button>
+</form></section>
+<script>
+document.getElementById('edit-binding').addEventListener('submit', event => {
+  const form = event.currentTarget;
+  const values = ['pool','ip','mask','mac'].map(k=>form.elements[k].value.trim()).join('  ');
+  const old = {{ [item.pool,item.ip,item.mask,item.mac]|join('  ')|tojson }};
+  if (old !== values && !confirm('确认修改 ' + {{item.device.name|tojson}} + ' 的运行配置？\n原绑定  ' + old + '\n新绑定  ' + values)) event.preventDefault();
+});
+</script>
+{% endblock %}

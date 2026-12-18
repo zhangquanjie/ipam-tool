@@ -23,7 +23,7 @@
         <select name="subnet">
             <option value="">全部网段</option>
             {% for s in subnets %}
-            <option value="{{ s.id }}" {% if sid|string == s.id|string %}selected{% endif %}>{{ s.cidr }} ({{ s.name }})</option>
+            <option value="{{ s.id }}" {% if sid|string == s.id|string %}selected{% endif %}>{{ s.cidr }} ({{ s.name }} · {{ s.scope_label }})</option>
             {% endfor %}
         </select>
         <button type="submit">筛选</button>
@@ -64,7 +64,7 @@
                 {% for x in items %}
                 <tr>
                     <td><input type="checkbox" name="ids" value="{{ x.id }}"></td>
-                    <td class="mono"><strong>{{ x.ip }}</strong></td>
+                    <td class="mono"><strong>{{ x.ip }}</strong><small class="vendor-name">{{ x.subnet.scope_label }}</small></td>
                     <td class="mono">{{ x.mac }}{% if x.mac %}<small class="vendor-name">{{ x.mac|vendor }}</small>{% endif %}</td>
                     <td>{{ x.device_type }}</td>
                     <td><strong>{{ x.device_name }}</strong></td> <!-- 新增：设备名称数据 -->

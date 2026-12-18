@@ -1,0 +1,30 @@
+.tool-form,.result-line {display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.tool-form :is(select,input,button){width:auto;max-width:100%}
+#search-q {flex:1;min-width:160px}
+.result-line {padding:13px 4px;border-top:1px solid #94a3b83d;text-decoration:none;overflow-wrap:anywhere}
+.result-line b {min-width:150px}
+.result-line span {flex:1;font-size:14px}
+.result-line:hover {background:#6495ed14}
+.capacity.warning {--bar:#ca8a04}
+.capacity.low {--bar:#ea580c}
+.capacity.critical {--bar:#dc2626}
+.severity.warning {color:#b78203}
+.severity.low {color:#ea580c}
+.severity.critical {color:#ef4444}
+header nav .quick-search {display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;color:inherit}
+@media(max-width:760px){header .brand{max-width:calc(100% - 124px)}}
+
+.overview {scroll-margin-top:68px}
+.overview-head,.overview-pages {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.overview-head h2 {margin:0}
+.overview-pages,.subnet-plot .overview-head {font-size:14px;font-variant-numeric:tabular-nums}
+.overview .plot-row {padding:9px 0}
+.overview .plot-row .capacity-track > span {height:10px}
+.overview summary,.subnet-details summary {cursor:pointer}
+.subnet-details summary {font-size:17px;font-weight:600}
+.subnet-details[open] summary {margin-bottom:14px}
+@media(max-width:760px){
+  .overview .capacity-dashboard {grid-template-columns:1fr;gap:18px}
+  .overview .plot-row {grid-template-columns:1fr;gap:6px}
+  .overview .plot-row small {display:inline;margin-left:8px}
+}

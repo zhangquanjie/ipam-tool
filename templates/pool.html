@@ -2,12 +2,12 @@
 {% from 'lists.html' import pager, sort, keep with context %}
 {% from 'meter.html' import meter %}
 {% block content %}
-<div class="pagehead"><h1>地址池管理</h1>
+<div class="pagehead"><h1>地址池管理</h1><p><a href="/free-ranges?subnet={{active.id if active else ""}}">连续空闲 IP 查找</a>　<a href="/capacity-alerts">容量预警</a></p>
     <a class="btn secondary" href="{{ url_for('ips.pool_import',subnet=active.id if active else none) }}">导入地址池资料</a>
 </div>
 {% if active %}
 <section class="card">
-    <a class="pool-title" href="{{ link(subnet=none,page=none,status=none,q=none) }}">▾ {{ active.cidr }}　{{ active.name }}　收起</a>
+    <a class="pool-title" href="{{ link(subnet=none,page=none,status=none,q=none) }}">▾ {{ active.cidr }}　{{ active.name }} · {{ active.scope_label }}　收起</a>
     <a class="pool-meter" href="{{ url_for('ips.available_ips',sid=active.id) }}">{{ meter(capacities[active.id]) }}</a>
     <div class="actions view-switch"><strong>列表视图</strong>
         <a class="btn secondary small" href="{{ url_for('monitor.matrix',sid=active.id) }}">矩阵视图</a>
@@ -33,7 +33,7 @@
         <tr>
             <td class="mono">{{ x.ip }}</td>
             <td class="mono">{{ x.mac or '—' }} {% if x.arp_mac and x.mac == x.arp_mac %}<small>ARP</small>{% endif %}{% if x.mac %}<small class="vendor-name">{{ x.mac|vendor }}</small>{% endif %}</td>
-            <td>{% if x.ip in conflicts %}<a class="event-conflict" href="{{ url_for('monitor.events',q=x.ip,state='all',kind='conflict') }}">疑似冲突</a>{% elif x.ip in reserved and x.status=='free' %}<span class="badge reserved">DHCP 静态绑定</span>{% else %}<span class="badge {{ x.status }}">{{ {'used':'已使用','free':'未使用','reserved':'保留','offline':'离线'}.get(x.status,x.status) }}</span>{% endif %}</td>
+            <td>{% if x.ip in conflicts %}<a class="event-conflict" href="{{ url_for('monitor.events',q=x.ip,device=active.device_id,state='all',kind='conflict') }}">疑似冲突</a>{% elif x.ip in leased and x.status=="free" %}<span class="badge reserved">动态租约</span>{% elif x.ip in reserved and x.status=='free' %}<span class="badge reserved">DHCP 静态绑定</span>{% else %}<span class="badge {{ x.status }}">{{ {'used':'已使用','free':'未使用','reserved':'保留','offline':'离线'}.get(x.status,x.status) }}</span>{% endif %}</td>
             <td>{{ x.device_name }}</td><td>{{ x.vlan }}</td><td>{{ x.location }}</td><td>{{ x.owner }}</td><td>{{ x.purpose }}</td>
             <td><div class="actions"><a class="btn small" href="{{ url_for('ips.edit_ip',iid=x.id) }}">编辑</a>
             <button class="secondary small" onclick="copyInfo(this)" data-copy="{{ x.ip }} {{ x.mac }} {{ x.device_name }}">一键复制</button></div></td>
@@ -51,7 +51,7 @@
     <div class="pool-choice">
     <a class="pool-title" href="{{ link(subnet=none if s==active else s.id,page=1,status=none,q=none,sort_by='ip',order='asc') }}">
         <strong>{{ '▾' if active==s else '▸' }} {{ s.cidr }}</strong>
-        <span>{{ s.name }}　{{ 'VLAN ' ~ s.vlan if s.vlan }}</span>
+        <span>{{ s.name }} · {{ s.scope_label }}　{{ 'VLAN ' ~ s.vlan if s.vlan }}</span>
         {{ meter(cap) }}
     </a>
     <a class="btn small secondary" href="{{ url_for('monitor.matrix',sid=s.id) }}">矩阵</a></div>

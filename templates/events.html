@@ -9,7 +9,7 @@
     <select name="state"><option value="all">全部状态</option>{% for k,label in states.items() %}<option value="{{ k }}" {{ 'selected' if k==state }}>{{ label }}</option>{% endfor %}</select>
     <button>筛选</button>
 </form>
-<p class="muted">同次扫描或不同设备在 2 分钟内发现同一 IP 对应多个 MAC 时，标为疑似冲突。单台设备先后发现的 MAC 不同，标为 MAC 变化。请结合 VLAN、接口和接入历史核实。</p>
+<p class="muted">已绑定网段仅在同一采集设备内检测 IP 冲突。未绑定网段还会对比 2 分钟内其他设备的采集结果。单台设备先后发现的 MAC 不同，标为 MAC 变化。请结合 VLAN、接口和接入历史核实。</p>
 {% if current_user.role=='admin' %}<p class="muted">白名单只静默相同事件类型、IP 和 MAC 对的后续告警，记录仍保存在已忽略中。将白名单项改为已处理可以解除静默。</p>{% endif %}
 </div>
 <section class="card tablewrap">
@@ -17,7 +17,7 @@
 <tr><th>类型 / 状态</th><th>{{ sort('ip','IP') }}</th><th>原 MAC / MAC 1</th><th>{{ sort('mac','新 MAC / MAC 2') }}</th><th>{{ sort('last_seen','最后发现（' ~ timezone_name ~ '）') }}</th><th>采集证据</th><th>处理</th></tr>
 {% for e in pagination.items %}
 <tr><td><strong class="event-{{ e.kind }}">{{ names[e.kind] }}</strong><br>{{ states[e.state] }}</td>
-<td class="mono"><a href="{{ url_for('auto.history',q=e.ip) }}">{{ e.ip }}</a></td>
+<td class="mono"><a href="{{ url_for('auto.history',q=e.ip,device=e.device_id) }}">{{ e.ip }}</a>{% if e.device %}<small class="vendor-name">{{e.device.name}}</small>{% endif %}</td>
 <td class="mono">{{ e.previous }}{% if e.previous %}<small class="vendor-name">{{ e.previous|vendor }}</small>{% endif %}</td><td class="mono">{{ e.mac }}{% if e.mac %}<small class="vendor-name">{{ e.mac|vendor }}</small>{% endif %}</td>
 <td>{{ e.last_seen|local_time('%Y-%m-%d %H:%M:%S') }}<br>{{ e.occurrences }} 次</td>
 <td><details><summary>查看来源</summary>首次 {{ e.created_at|local_time('%Y-%m-%d %H:%M:%S') }} {{ timezone_name }}<br>{{ e.evidence }}</details></td>

@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% from 'lists.html' import pager, sort with context %}
+{% block content %}
+<div class="pagehead"><h1>全局搜索</h1><small>Ctrl + K</small></div>
+<form class="card tool-form"><input id="search-q" name="q" type="search" autofocus required maxlength="128" value="{{q}}" placeholder="IP、MAC、设备名称、负责人、网段或地址池"><button>搜索</button></form>
+{% if group %}<p><a href="{{url_for('search.index', q=q)}}">‹ 返回全部分类</a></p>{% endif %}
+{% for label, fields, items, p in results %}
+<section class="card"><div class="pagehead"><h2>{{label}}</h2>
+{% if not p %}<a href="{{link(group=label,page=1)}}">查看全部 →</a>{% elif 'ip' in fields %}{{sort('ip','IP')}} {{sort('mac','MAC')}}{% endif %}</div>
+{% for x in items %}<a class="result-line" href="{{destination(x)}}">
+<b>{{ x.ip or x.cidr or x.host }}</b>
+<span>{% if x.subnet is defined and x.subnet %}{{x.subnet.scope_label}} · {% endif %}{% if x.device is defined and x.device %}{{x.device.name}} · {% endif %}
+{% for key in fields if key not in ('ip','cidr','host') and x[key] %}{{x[key]}}　{% endfor %}
+{% if x.status %}{{ {'free':'台账未用','used':'已使用','offline':'离线','reserved':'保留'}.get(x.status) }}{% endif %}
+{% if x.discovered_at %}{{x.discovered_at|local_time}}{% elif x.last_seen %}{{x.last_seen|local_time}}{% endif %}</span>›</a>{% endfor %}
+{% if p %}{{pager(p)}}{% endif %}</section>
+{% else %}{% if q %}<p>没有匹配的记录</p>{% endif %}{% endfor %}
+{% endblock %}

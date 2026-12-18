@@ -9,12 +9,14 @@
   {% endfor %}
 </div>
 <div class="monitor-stats">
+  {% set alerts = caps.values()|rejectattr('level','equalto','normal')|list %}
+  <a href="/capacity-alerts"><b class="severity {{'critical' if alerts else ''}}">{{ alerts|length }}</b>网段容量预警 ›</a>
   <a href="{{ url_for('monitor.events',kind='conflict') }}"><b class="event-conflict">{{ events.get('conflict',0) }}</b>待处理 · 疑似 IP 冲突 ›</a>
   <a href="{{ url_for('monitor.events',kind='change') }}"><b class="event-change">{{ events.get('change',0) }}</b>待处理 · MAC 变化 ›</a>
   <a href="{{ url_for('monitor.offline') }}"><b>{{ idle }}</b>至少 7 天未发现 ›</a>
 </div>
-<section class="card">
-  <h2>全部网段 · 地址余量</h2>
+<section class="card overview" id="capacity">
+  <div class="overview-head"><h2>全部网段 · 地址余量</h2><a href="/free-ranges">连续空闲 IP 查找 ›</a></div>
   {% if chart.total %}
   <div class="capacity-dashboard">
     <div class="capacity-summary">
@@ -25,27 +27,39 @@
       <span>候选空闲 {{ remaining }}　不可分配 {{ capacity-remaining }}</span>
     </div>
     <div class="subnet-plot">
-      {% for s in chart.items %}
+      <div class="overview-head">
+        <b>余量比例从低到高</b>
+        {% if chart.pages > 1 %}
+        <div class="overview-pages">
+          {% if chart.page > 1 %}<a href="{{link(chart=chart.page-1)}}#capacity">上一页</a>{% endif %}
+          <span>{{chart.page}} / {{chart.pages}}</span>
+          {% if chart.page < chart.pages %}<a href="{{link(chart=chart.page+1)}}#capacity">下一页</a>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+      {% for s in chart.rows %}
       <a class="plot-row" href="{{ url_for('ips.available_ips',sid=s.id) }}">
-        <span><b>{{ s.name }}</b><small>{{ s.cidr }} · {{ '完整地址池' if s.address_mode == 'pool' else '手工台账' }}</small></span>
+        <span><b>{{ s.name }} · {{ s.scope_label }}</b><small>{{ s.cidr }} · {{ '完整地址池' if s.address_mode == 'pool' else '手工台账' }}</small></span>
         {{ meter(caps[s.id]) }}
       </a>
       {% endfor %}
-      {% if chart.pages > 1 %}{{ pager(chart,'chart','个网段') }}{% endif %}
+
     </div>
   </div>
-  <p class="muted">统计网段管理中的所有网段，包含自动发现生成的网段。点击网段查看候选空闲 IP。余量按网段分别计算，排除网关、已用、保留、离线及近 30 天发现的地址。橙色表示剩余不超过 25%，红色表示不超过 10%。</p>
+  <details class="muted"><summary>余量统计说明</summary><p>统计网段管理中的所有网段，包含自动发现生成的网段。点击网段查看候选空闲 IP。余量按网段分别计算，排除网关、已用、保留、离线及近 30 天发现的地址。同时排除活跃异常、DHCP 静态绑定及有效动态租约。预警阈值为 {{ limits|join("% / ") }}%。</p></details>
   {% else %}<p>暂无网段。</p>{% endif %}
 </section>
-<section class="card tablewrap">
-  <h2>全部网段</h2>
+<details class="card subnet-details" {{ 'open' if 'page' in request.args or 'size' in request.args or 'sort_by' in request.args }}>
+  <summary>全部网段明细（{{chart.total}}）</summary>
+  <div class="tablewrap">
   <table><tr><th>名称</th><th>{{ sort('cidr','CIDR') }}</th><th>VLAN</th><th>{{ sort('gateway','网关') }}</th><th>模式</th><th>地址余量</th></tr>
   {% for s in subnets %}
-  <tr><td>{{ s.name }}</td><td><a href="{{ url_for('ips.ips_list',subnet=s.id) }}">{{ s.cidr }}</a></td><td>{{ s.vlan }}</td><td>{{ s.gateway }}</td>
+  <tr><td>{{ s.name }} · {{ s.scope_label }}</td><td><a href="{{ url_for('ips.ips_list',subnet=s.id) }}">{{ s.cidr }}</a></td><td>{{ s.vlan }}</td><td>{{ s.gateway }}</td>
   <td>{{ '手工台账' if s.address_mode=='manual' else '完整地址池' }}</td>
   <td><a href="{{ url_for('ips.available_ips',sid=s.id) }}">{{ meter(caps[s.id]) }}</a></td></tr>
   {% endfor %}
   </table>
   {{ pager(pagination) }}
-</section>
+  </div>
+</details>
 {% endblock %}

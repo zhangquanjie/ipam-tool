@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from ipaddress import ip_network
 
 from extensions import db
+from subnet_scope import source, belongs
 from models import IPAddress, Subnet, AutoDiscovery, NetworkEvent
 
 
@@ -16,20 +17,25 @@ def boundaries(pools):
 
 
 def hosts(query, pools):
-    ends = set(boundaries(pools))
-    return query.filter(IPAddress.ip.notin_(ends)) if ends else query
+    for pool in pools:
+        ends = list(boundaries([pool]))
+        if ends:
+            query = query.filter(db.or_(IPAddress.subnet_id != pool.id, IPAddress.ip.notin_(ends)))
+    return query
 
 
-def sync_pool(subnet=None, observed=None):
-    pools = [subnet] if subnet else Subnet.query.filter_by(address_mode="pool").all()
+def sync_pool(subnet=None, observed=None, did=None):
+    pools = [subnet] if subnet else Subnet.query.filter_by(address_mode="pool").filter(belongs(did)).all()
+    if subnet:
+        did = subnet.device_id
     if not pools:
         return 0
     if observed is None:
         recent = AutoDiscovery.query.with_entities(AutoDiscovery.ip, AutoDiscovery.mac).filter(
-            AutoDiscovery.last_seen >= datetime.utcnow() - timedelta(days=30)
+            source(AutoDiscovery, did), AutoDiscovery.last_seen >= datetime.utcnow() - timedelta(days=30)
         ).order_by(AutoDiscovery.last_seen, AutoDiscovery.id)
         observed = dict(recent.all())
-        for (ip,) in db.session.query(NetworkEvent.ip).filter_by(active=True):
+        for (ip,) in db.session.query(NetworkEvent.ip).filter_by(active=True).filter(source(NetworkEvent, did)):
             observed.pop(ip, None)
     if not observed:
         return 0
@@ -52,7 +58,7 @@ def sync_pool(subnet=None, observed=None):
             item.status = "used"
             changed.append(item.ip)
     for i in range(0, len(changed), 1000):
-        AutoDiscovery.query.filter(AutoDiscovery.ip.in_(changed[i:i+1000])).update(
+        AutoDiscovery.query.filter(source(AutoDiscovery, did), AutoDiscovery.ip.in_(changed[i:i+1000])).update(
             {"is_in_ledger": True}, synchronize_session=False)
     return len(changed)
 

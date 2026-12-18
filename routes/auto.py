@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from flask import abort, Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required
 from extensions import db
+from subnet_scope import belongs, ledger
 from models import NetworkDevice, AutoDiscovery, AccessHistory, IPAddress, Subnet
 from utils import log, encrypt_secret, admin_required
 from scanner import scan_device
@@ -99,6 +100,9 @@ def scan_selected():
 @admin_required
 def delete_device(did):
     d = db.get_or_404(NetworkDevice, did); name = d.name
+    if Subnet.query.filter(Subnet.device_id == did).first():
+        flash("请先调整关联的网段设备归属", "danger")
+        return redirect(url_for("auto.devices"))
     AccessHistory.query.filter_by(device_id=did).delete(synchronize_session=False)
     AutoDiscovery.query.filter_by(device_id=did).delete(synchronize_session=False)
     db.session.delete(d); db.session.commit(); log("删除采集设备", name); flash("已删除", "success"); return redirect(url_for("auto.devices"))
@@ -109,6 +113,9 @@ def delete_device(did):
 def bulk_delete_devices():
     ids = [int(x) for x in request.form.getlist("ids") if x.isdigit()]
     if not ids: flash("请先勾选设备", "danger"); return redirect(url_for("auto.devices"))
+    if Subnet.query.filter(Subnet.device_id.in_(ids)).first():
+        flash("请先调整关联的网段设备归属", "danger")
+        return redirect(url_for("auto.devices"))
     ds = NetworkDevice.query.filter(NetworkDevice.id.in_(ids)).all()
     for d in ds:
         AccessHistory.query.filter_by(device_id=d.id).delete(synchronize_session=False)
@@ -153,12 +160,12 @@ def auto_discovery():
 @login_required
 def auto_add_ledger(aid):
     d = db.get_or_404(AutoDiscovery, aid)
-    if IPAddress.query.join(Subnet).filter(IPAddress.ip==d.ip, Subnet.address_mode=="pool").first():
+    if ledger(d.device_id).filter(IPAddress.ip==d.ip, Subnet.address_mode=="pool").first():
         flash("地址池 IP 由 ARP 自动同步", "success")
         return redirect(url_for("auto.auto_discovery"))
     try:
         subnet = None
-        for s in Subnet.query.all():
+        for s in Subnet.query.filter(belongs(d.device_id)).all():
             try:
                 if ipaddress.ip_address(d.ip) in ipaddress.ip_network(s.cidr, strict=False):
                     subnet = s
@@ -167,16 +174,16 @@ def auto_add_ledger(aid):
                 pass
 
         if not subnet and d.cidr:
-            subnet = Subnet.query.filter_by(cidr=d.cidr).first()
+            subnet = Subnet.query.filter(belongs(d.device_id)).filter_by(cidr=d.cidr).first()
             if not subnet:
-                subnet = Subnet(auto_created=True, name=f"自动发现 VLAN {d.vlan}" if d.vlan else "自动发现网段", cidr=d.cidr, vlan=d.vlan, gateway=d.gateway, location=d.device.location, address_mode="manual", description=f"由 {d.device.name} 自动发现")
+                subnet = Subnet(device_id=d.device_id, auto_created=True, name=f"自动发现 VLAN {d.vlan}" if d.vlan else "自动发现网段", cidr=d.cidr, vlan=d.vlan, gateway=d.gateway, location=d.device.location, address_mode="manual", description=f"由 {d.device.name} 自动发现")
                 db.session.add(subnet)
                 db.session.flush()
 
         if not subnet:
             raise ValueError("无法确定所属网段。请先创建包含该 IP 的网段。")
 
-        existing = IPAddress.query.filter_by(ip=d.ip).first()
+        existing = IPAddress.query.filter_by(subnet_id=subnet.id, ip=d.ip).first()
         if existing:
             existing.subnet_id = subnet.id
             existing.status = "used"
@@ -225,11 +232,11 @@ def bulk_add_ledger():
     success = 0
     for aid in ids:
         d = AutoDiscovery.query.get(aid)
-        if not d or d.is_in_ledger or IPAddress.query.join(Subnet).filter(IPAddress.ip==d.ip, Subnet.address_mode=="pool").first():
+        if not d or d.is_in_ledger or ledger(d.device_id).filter(IPAddress.ip==d.ip, Subnet.address_mode=="pool").first():
             continue
         try:
             subnet = None
-            for s in Subnet.query.all():
+            for s in Subnet.query.filter(belongs(d.device_id)).all():
                 try:
                     if ipaddress.ip_address(d.ip) in ipaddress.ip_network(s.cidr, strict=False):
                         subnet = s
@@ -238,14 +245,14 @@ def bulk_add_ledger():
                     pass
 
             if not subnet and d.cidr:
-                subnet = Subnet.query.filter_by(cidr=d.cidr).first()
+                subnet = Subnet.query.filter(belongs(d.device_id)).filter_by(cidr=d.cidr).first()
                 if not subnet:
-                    subnet = Subnet(auto_created=True, name=f"自动发现 VLAN {d.vlan}" if d.vlan else "自动发现网段", cidr=d.cidr, vlan=d.vlan, gateway=d.gateway, location=d.device.location, address_mode="manual", description=f"由 {d.device.name} 自动发现")
+                    subnet = Subnet(device_id=d.device_id, auto_created=True, name=f"自动发现 VLAN {d.vlan}" if d.vlan else "自动发现网段", cidr=d.cidr, vlan=d.vlan, gateway=d.gateway, location=d.device.location, address_mode="manual", description=f"由 {d.device.name} 自动发现")
                     db.session.add(subnet)
                     db.session.flush()
 
             if subnet:
-                existing = IPAddress.query.filter_by(ip=d.ip).first()
+                existing = IPAddress.query.filter_by(subnet_id=subnet.id, ip=d.ip).first()
                 if existing:
                     existing.subnet_id = subnet.id
                     existing.status = "used"

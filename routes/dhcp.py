@@ -131,3 +131,31 @@ def delete_binding(bid):
         except DhcpError as exc:
             flash(str(exc), "danger")
     return redirect(url_for("dhcp.index", **request.args.to_dict()))
+
+
+@dhcp_bp.route("/edit/<int:bid>", methods=["GET", "POST"])
+@login_required
+@admin_required
+def edit(bid):
+    from dhcp_edit import edit_binding, signer, version
+    item = db.get_or_404(DhcpBinding, bid)
+    source = db.session.get(DhcpSource, item.device_id)
+    args = {k:v for k,v in request.args.items() if k in ("device","pool","q","size","page","sort_by","order")}
+    back = url_for("dhcp.index", **args)
+    if not item.active or not source or not source.enabled or not item.device.enabled:
+        flash("绑定已移除或同步已暂停", "danger")
+        return redirect(back)
+    if request.method == "POST":
+        try:
+            message = edit_binding(bid, item.device_id, request.form)
+        except DhcpError as exc:
+            flash(str(exc), "danger")
+        else:
+            flash(message, "success")
+            args.update(device=item.device_id, pool=request.form["pool"].strip(),
+                        q=request.form["ip"].strip(), page=1)
+            back = url_for("dhcp.index", **args)
+        return redirect(back)
+    return render_template("dhcp_edit.html", item=item, source=source, back=back,
+                           token=session.setdefault("dhcp_token", secrets.token_hex(32)),
+                           revision=signer().dumps(version(item, source)))

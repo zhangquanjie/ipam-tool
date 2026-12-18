@@ -1,0 +1,27 @@
+{% macro ownership(devices, regions, current=none) %}
+<label>区域
+  <input name="region" list="region-options" maxlength="120" value="{{current.region if current else ''}}" placeholder="选择或输入新区域">
+  <datalist id="region-options">{% for name in regions %}<option value="{{name}}">{% endfor %}</datalist>
+</label>
+<label>采集设备
+  <select name="device_id">
+    <option value="">未绑定（共享采集）</option>
+    {% for d in devices %}<option value="{{d.id}}" {{'selected' if current and current.device_id==d.id}}>{{d.name}} · {{d.host}}</option>{% endfor %}
+  </select>
+</label>
+<p class="wide muted">区域用于分类。同一网段可分别绑定不同采集设备，台账和采集数据按设备隔离。未绑定时会汇总所有设备。更换设备会保留已有台账。</p>
+{% endmacro %}
+{% macro filters(devices, regions, region, did) %}
+<form class="tool-form" method="get" action="{{url_for('ips.subnets')}}#networks">
+  <select name="region" aria-label="按区域筛选">
+    <option value="">全部区域</option>
+    {% for name in regions %}<option {{'selected' if name==region}}>{{name}}</option>{% endfor %}
+  </select>
+  <select name="device" aria-label="按设备筛选">
+    <option value="">全部设备</option>
+    <option value="0" {{'selected' if did==0}}>未绑定</option>
+    {% for d in devices %}<option value="{{d.id}}" {{'selected' if did==d.id}}>{{d.name}} · {{d.host}}</option>{% endfor %}
+  </select>
+  <button>筛选</button><a href="{{url_for('ips.subnets')}}#networks">重置</a>
+</form>
+{% endmacro %}

@@ -1,0 +1,93 @@
+header {
+  display:flex;
+  align-items:center;
+  gap:clamp(12px,1.3vw,24px);
+  height:56px;
+  padding:0 clamp(12px,1.45vw,26px);
+  position:sticky;
+  top:0;
+  z-index:10;
+  background:#101828;
+  color:#fff;
+  box-shadow:0 2px 8px #0001;
+}
+.brand {
+  flex:none;
+  max-width:38%;
+  font-weight:700;
+  font-size:clamp(16px,1.1vw,19px);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+header nav, .nav-strip, .nav-links, .nav-tools {
+  display:flex;
+  align-items:center;
+  min-width:0;
+  gap:2px;
+}
+header nav { flex:1; gap:14px; font-size:14px; }
+.nav-strip { flex:1; justify-content:flex-end; }
+.nav-links { overflow-x:auto; scrollbar-width:none; }
+.nav-links:empty { display:none; }
+header nav a, .nav-more summary {
+  display:block;
+  flex:none;
+  padding:0 clamp(6px,.44vw,9px);
+  line-height:32px;
+  white-space:nowrap;
+  color:#e4eaf4;
+  text-decoration:none;
+  border-radius:6px;
+}
+header nav a:hover, .nav-more summary:hover { background:#ffffff1c; }
+header nav a[aria-current], .nav-more.current summary {
+  color:#e0f2fe;
+  background:#254470;
+}
+.nav-tools {
+  flex:none;
+  gap:6px;
+  border-left:1px solid #ffffff38;
+  padding-left:14px;
+}
+.nav-tools .theme-btn { width:30px; height:30px; padding:0; border-color:#ffffff40; }
+.nav-tools span {
+  color:#bac7da;
+  font-size:13px;
+  margin-left:4px;
+  max-width:130px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.nav-more summary { list-style:none; cursor:pointer; }
+.nav-more summary::-webkit-details-marker { display:none; }
+.nav-more summary::after { content:"▾"; margin-left:5px; }
+.nav-panel {
+  position:absolute;
+  top:calc(100% - 2px);
+  right:16px;
+  width:min(350px,calc(100% - 32px));
+  max-height:calc(100dvh - 72px);
+  overflow:auto;
+  padding:10px;
+  border:1px solid #ffffff24;
+  background:#101828;
+  border-radius:10px;
+  box-shadow:0 12px 32px #0003;
+}
+.nav-extra { display:grid; grid-template-columns:repeat(2,1fr); gap:4px; }
+.nav-extra a { line-height:40px; padding-left:14px; }
+.nav-panel .nav-tools {
+  border:0;
+  border-top:1px solid #ffffff30;
+  margin-top:8px;
+  padding:10px 0 0;
+  justify-content:space-between;
+}
+@media (max-width:760px) {
+  header { height:52px; gap:6px; }
+  .brand { max-width:calc(100% - 70px); font-size:clamp(13px,3.6vw,17px); }
+  .nav-more summary { line-height:40px; }
+}

@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% from 'meter.html' import meter %}
 {% block content %}
-<div class="pagehead"><h1>{{ subnet.name }} · {{ subnet.cidr }}</h1>
+<div class="pagehead"><h1>{{ subnet.name }} · {{ subnet.scope_label }} · {{ subnet.cidr }}</h1>
 <a class="btn secondary" href="{{ url_for('ips.pool_manager',subnet=subnet.id) }}">返回列表视图</a></div>
 <section class="card">
   <div class="pagehead"><h2>地址矩阵</h2><span class="mono">{{ first }} — {{ last }}</span></div>
@@ -25,7 +25,7 @@
     {% if page>1 %}<a href="?page={{ page-1 }}">上一区间</a>{% endif %}
     {% if pages>1 %}<form method="get">第 <input type="number" min="1" max="{{ pages }}" name="page" value="{{ page }}"> / {{ pages }} 区 <button class="small">跳转</button></form>{% endif %}
     {% if page<pages %}<a href="?page={{ page+1 }}">下一区间</a>{% endif %}
-    {% if counts.get('conflict') %}<a href="{{ url_for('monitor.events',kind='conflict',state='all') }}">查看冲突明细</a>{% endif %}
+    {% if counts.get('conflict') %}<a href="{{ url_for('monitor.events',kind='conflict',device=subnet.device_id,state='all') }}">查看冲突明细</a>{% endif %}
     <a href="{{ url_for('monitor.offline',subnet=subnet.id) }}">分析本网段离线地址</a>
   </div>
 </section>

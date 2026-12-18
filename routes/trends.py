@@ -22,7 +22,7 @@ def bounds(day, tz):
 
 def access_series(dates, tz, did, cidr):
     start, end = bounds(dates[0], tz)[0], bounds(dates[-1], tz)[1]
-    rows = db.session.query(AccessHistory.discovered_at, AccessHistory.ip, AccessHistory.mac).filter(
+    rows = db.session.query(AccessHistory.discovered_at, AccessHistory.ip, AccessHistory.mac, AccessHistory.device_id).filter(
         AccessHistory.discovered_at >= start, AccessHistory.discovered_at < end)
     first = db.session.query(AutoDiscovery.mac, db.func.min(AutoDiscovery.first_seen))
     if did:
@@ -34,9 +34,11 @@ def access_series(dates, tz, did, cidr):
     # Scanner stores normalized MACs. Group before applying the start-date cutoff.
     first = first.group_by(AutoDiscovery.mac).having(db.func.min(AutoDiscovery.first_seen) >= start)
     ips, macs, new = defaultdict(set), defaultdict(set), defaultdict(set)
-    for stamp, ip, mac in rows.yield_per(2000):
+    from subnet_scope import scope_resolver
+    resolve = scope_resolver()
+    for stamp, ip, mac, device_id in rows.yield_per(2000):
         day = stamp.replace(tzinfo=timezone.utc).astimezone(tz).date()
-        ips[day].add(ip)
+        ips[day].add((resolve(ip, device_id), ip))
         key = normalized_mac(mac)
         if key:
             macs[day].add(key)

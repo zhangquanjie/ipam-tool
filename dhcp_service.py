@@ -40,11 +40,12 @@ def store_snapshot(source, pools, records, now):
     return source.message
 
 
-def check_local(ip, mac):
-    if Subnet.query.filter_by(gateway=ip).first() or NetworkEvent.query.filter_by(ip=ip, active=True).first():
+def check_local(ip, mac, did, previous_mac=None):
+    from subnet_scope import belongs, source, ledger
+    if Subnet.query.filter_by(gateway=ip).filter(belongs(did)).first() or NetworkEvent.query.filter_by(ip=ip, active=True).filter(source(NetworkEvent, did)).first():
         raise DhcpError("IP 为已登记网关或存在疑似冲突")
-    item = IPAddress.query.filter_by(ip=ip).first()
-    if item and (item.status == "reserved" or (item.mac and mac_address(item.mac) != mac)
+    item = ledger(did).filter(IPAddress.ip == ip).first()
+    if item and (item.status == "reserved" or (item.mac and mac_address(item.mac) not in (mac, previous_mac))
                  or (not item.mac and item.status != "free")):
         raise DhcpError("该 IP 已保留或与现有台账不匹配")
 
@@ -59,7 +60,7 @@ def error_message(exc):
     return f"同步失败（{type(exc).__name__}），请检查设备和 SSH 配置"
 
 
-def synchronize(did, addition=None, *, deletion=None):
+def synchronize(did, addition=None, *, deletion=None, lease=None):
     lock = _locks.setdefault(did, threading.Lock())
     if not lock.acquire(blocking=False):
         raise DhcpError("该设备正在同步，请稍后重试")
@@ -86,7 +87,12 @@ def synchronize(did, addition=None, *, deletion=None):
                 mac = mac_address(raw)
                 command = prepare(pool, ip, mask, mac, pools, records)
                 if command:
-                    check_local(ip, mac)
+                    if lease is not None:
+                        from lease_reader import lease_detail
+                        if ((lease.device_id, lease.pool, lease.ip, lease.mac) != (did, pool, ip, mac)
+                                or lease_detail(switch, lease)["mask"] != mask):
+                            raise DhcpError("动态租约已变化，请重新确认")
+                    check_local(ip, mac, did)
                     switch.verify_lease(ip, mac)
                     writing = True
                     switch.push(pool, command)
@@ -95,6 +101,8 @@ def synchronize(did, addition=None, *, deletion=None):
                         raise DhcpError("回读未确认新绑定")
         summary = store_snapshot(source, pools, records, datetime.utcnow())
         if addition:
+            from models import DynamicLease
+            DynamicLease.query.filter_by(device_id=did, pool=pool, ip=ip).delete()
             item = DhcpBinding.query.filter_by(device_id=did, pool=pool, ip=ip, mac=mac).one()
             if description:
                 item.description = description

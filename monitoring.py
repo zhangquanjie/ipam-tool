@@ -19,6 +19,9 @@ def analyze_scan(device, batch, now):
     """Return unambiguous bindings and notifications to forward after commit."""
     if not batch:
         return {}, []
+    from subnet_scope import scope_resolver
+    resolve = scope_resolver()
+    scopes = {ip: resolve(ip, device.id) for ip in batch}
     previous = defaultdict(set)
     latest = db.session.query(
         AutoDiscovery.ip, db.func.max(AutoDiscovery.last_seen).label("stamp")
@@ -40,17 +43,17 @@ def analyze_scan(device, batch, now):
     ).join(peers, db.and_(AutoDiscovery.device_id == peers.c.device_id,
                           AutoDiscovery.last_seen == peers.c.stamp)).filter(NetworkDevice.enabled.is_(True))
     for ip, mac, host in near:
-        if ip in batch and valid_mac(mac):
+        if ip in batch and scopes[ip] is None and valid_mac(mac):
             batch[ip].setdefault(mac, host)
 
-    active = {e.ip: e for e in NetworkEvent.query.filter_by(active=True)}
-    allowed = {(e.kind, e.ip, e.signature) for e in NetworkEvent.query.filter_by(state="allow")}
+    active = {(e.device_id, e.ip): e for e in NetworkEvent.query.filter_by(active=True)}
+    allowed = {(e.device_id, e.kind, e.ip, e.signature) for e in NetworkEvent.query.filter_by(state="allow")}
     notices = []
     bindings = {}
     for ip, sources in batch.items():
         macs = sorted(sources)
         signature = ",".join(macs)
-        ongoing = active.get(ip)
+        ongoing = active.get((scopes[ip], ip))
         if ongoing:
             if len(macs) > 1 and ongoing.signature == signature:
                 ongoing.last_seen = now
@@ -68,8 +71,8 @@ def analyze_scan(device, batch, now):
             old = next(iter(previous[ip]))
             signature = f"{old},{new}"
         info = " · ".join(f"{m} @ {sources[m]}" for m in macs)
-        muted = (kind, ip, signature) in allowed
-        event = NetworkEvent(kind=kind, ip=ip, previous=old, mac=new, created_at=now, last_seen=now,
+        muted = (scopes[ip], kind, ip, signature) in allowed
+        event = NetworkEvent(device_id=scopes[ip], kind=kind, ip=ip, previous=old, mac=new, created_at=now, last_seen=now,
                              signature=signature, evidence=info, active=kind == "conflict", state="ignored" if muted else "open")
         db.session.add(event)
         if not muted:

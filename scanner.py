@@ -14,6 +14,7 @@ from models import NetworkDevice, AutoDiscovery, AccessHistory, IPAddress
 from utils import decrypt_secret, setting, log, forward_audit
 from monitoring import analyze_scan, valid_mac
 from pool import sync_pool
+from subnet_scope import ledger
 
 # -------------------------- 基础解析工具 --------------------------
 MAC_RE = re.compile(r"(?i)(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}|(?:[0-9a-f]{4}[-.]){2}[0-9a-f]{4}|[0-9a-f]{12}")
@@ -230,7 +231,7 @@ def save_discovery(device, rows, method):
         d.vlan = r.get("vlan", ""); d.interface = r.get("interface", "")
         d.gateway = r.get("gateway", ""); d.netmask = r.get("netmask", ""); d.cidr = r.get("cidr", "")
         d.last_seen = now; d.last_method = method; d.seen_count = (d.seen_count or 0) + 1
-        d.is_in_ledger = IPAddress.query.filter(db.or_(IPAddress.ip == ip, IPAddress.mac == mac)).first() is not None
+        d.is_in_ledger = ledger(device.id).filter(db.or_(IPAddress.ip == ip, IPAddress.mac == mac)).first() is not None
         
         hist = AccessHistory.query.filter_by(device_id=device.id, ip=ip, mac=mac).filter(
             AccessHistory.discovered_at >= day_start, AccessHistory.discovered_at < day_end
@@ -241,7 +242,7 @@ def save_discovery(device, rows, method):
             history_count += 1
         hist.vlan=d.vlan; hist.interface=d.interface; hist.gateway=d.gateway; hist.netmask=d.netmask; hist.cidr=d.cidr; hist.method=method
     
-    bound = sync_pool(observed=observed)
+    bound = sync_pool(observed=observed, did=device.id)
     cutoff = now - timedelta(days=30)
     AccessHistory.query.filter(AccessHistory.discovered_at < cutoff).delete(synchronize_session=False)
     db.session.commit()
@@ -291,7 +292,11 @@ def scheduled_scan_tick(app):
 
 def start_scheduler(app):
     from dhcp_service import scheduled_dhcp
+    from lease_reader import scheduled_leases
+    from capacity_alerts import scheduled_capacity
     scheduler = BackgroundScheduler(daemon=True)
+    scheduler.add_job(scheduled_leases, "interval", minutes=1, args=[app], id="leases", max_instances=1, coalesce=True)
+    scheduler.add_job(scheduled_capacity, "interval", minutes=5, args=[app], id="capacity", max_instances=1, coalesce=True)
     scheduler.add_job(scheduled_dhcp, "interval", minutes=1, args=[app], id="ipam_dhcp", max_instances=1, coalesce=True)
     # 将 app 实例作为参数传递给定时任务函数
     scheduler.add_job(scheduled_scan_tick, "interval", minutes=1, args=[app], id="ipam_auto_scan", max_instances=1, coalesce=True)

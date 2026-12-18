@@ -16,6 +16,8 @@
             </select>
         </label>
         <p class="wide muted">切换到完整地址池将补齐主机地址并同步 ARP。切回手工台账会清理系统生成的空白占位，保留已用、保留、离线和有资料的记录。</p>
+        {% from 'subnet_scope.html' import ownership %}
+        {{ownership(devices,regions,s)}}
         <label>VLAN
             <input name="vlan" value="{{ s.vlan }}" placeholder="例如：10">
         </label>

@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% from 'lists.html' import pager,sort,keep with context %}
+{% block content %}
+<div class="pagehead"><h1>DHCP 动态租约</h1><a href="{{ url_for('dhcp.index') }}">管理静态绑定 ›</a></div>
+<section class="card">
+<form class="filters">{{ keep() }}
+<select name="device" aria-label="设备" onchange="this.form.elements.pool.value='';this.form.requestSubmit()"><option value="">全部设备</option>{% for s in sources %}<option value="{{ s.device_id }}" {{ 'selected' if did==s.device_id }}>{{ s.device.name }}</option>{% endfor %}</select>
+<select name="pool" aria-label="地址池"><option value="">全部地址池</option>{% for name in options %}<option {{ 'selected' if name==pool }}>{{ name }}</option>{% endfor %}</select>
+<select name="status" aria-label="租约状态"><option value="">有效租约及待确认地址</option><option value="soon" {{ 'selected' if status=='soon' }}>一小时内到期</option><option value="expired" {{ 'selected' if status=='expired' }}>快照中已到期</option></select>
+<input name="q" value="{{ q }}" placeholder="IP、MAC、客户端标识"><button>筛选</button></form>
+{% for s in sources if not did or did==s.device_id %}
+{% set run=runs.get(s.device_id) %}
+<div class="pool-title"><strong>{{ s.device.name }}</strong>
+<small>{{ run.message if run else '尚未采集' }} · 最近成功 {{ run.last_success|local_time if run else '—' }}</small>
+{% if s.enabled and s.device.enabled %}<form method="post" action="{{url_for('leases.update',did=s.device_id)}}{{link()}}"><input type="hidden" name="token" value="{{ token }}"><button class="small secondary">立即刷新</button></form>{% else %}已暂停{% endif %}</div>
+{% endfor %}
+<p class="muted">最近一次成功采集的快照，时间按 {{ timezone_name }} 显示。点击“详情 / 转静态”实时核对主机名、接口和绑定信息。</p>
+</section>
+<section class="card tablewrap">
+{{ pager(pagination) }}
+<table><tr><th>设备 / 地址池</th><th>{{sort('ip','IP')}}</th><th>{{sort('mac','MAC / 客户端标识')}}</th><th>{{sort('expires','到期时间')}}</th><th>剩余租期</th><th>操作</th></tr>
+{% for x in pagination.items %}
+{% set minutes=((x.expires-now).total_seconds()/60)|int if x.expires else none %}
+<tr><td>{{ x.device.name }}<br>{{ x.pool }}</td><td>{{ x.ip }}</td><td>{{ x.mac or x.client }}<small class="vendor-name">{{ x.mac|vendor }}</small></td>
+<td>{{ x.expires|local_time if x.expires else '无限期' }}</td>
+<td>{{ '无限期' if minutes is none else '已到期' if x.expires<=now else '不足 1 分钟' if minutes==0 else '%d 小时 %d 分钟'|format(minutes//60, minutes%60) }}</td>
+<td>{% if x.state=='C' and x.mac and (not x.expires or x.expires>now) %}<a href="{{ url_for('leases.detail',lid=x.id) }}">详情 / 转静态</a>{% else %}{{ '待确认' if x.state!='C' else '不可转换' }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="6">无匹配租约</td></tr>{% endfor %}</table>
+{{ pager(pagination) }}
+</section>{% endblock %}

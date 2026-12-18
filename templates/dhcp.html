@@ -6,7 +6,7 @@
 </form>
 {% endmacro %}
 {% block content %}
-<div class="pagehead"><h1>DHCP 静态绑定</h1><a href="{{ url_for('auto.devices') }}">管理采集设备与 SSH 账号</a></div>
+<div class="pagehead"><h1>DHCP 静态绑定</h1><a href="/leases">动态租约 →</a><a href="{{ url_for('auto.devices') }}">管理采集设备与 SSH 账号</a></div>
 <section class="card">
   <form class="dhcp-filters" method="get" id="dhcp-filter">{{ keep() }}
     <label>交换机 / 采集设备
@@ -113,6 +113,7 @@
       <td>{{ x.last_seen|local_time('%Y-%m-%d %H:%M') }}</td>
       <td>
         {% if x.active and x.device.enabled and sources.get(x.device_id) and sources[x.device_id].enabled %}
+        <a class="btn small" href="{{url_for('dhcp.edit',bid=x.id)}}{{link()}}">编辑绑定</a>
         <details>
           <summary class="event-conflict" style="cursor:pointer">删除绑定</summary>
           <form method="post" action="{{ url_for('dhcp.delete_binding',bid=x.id) }}{{ link() }}" style="min-width:210px">

@@ -28,11 +28,11 @@ def normalized(column):
 
 def last_observations():
     # A device replacing a different MAC at the same IP must not reset the old device's timer.
-    matched = db.and_(IPAddress.ip == AutoDiscovery.ip, db.or_(
+    matched = db.and_(IPAddress.ip == AutoDiscovery.ip, db.or_(Subnet.device_id.is_(None), Subnet.device_id == AutoDiscovery.device_id), db.or_(
         db.func.coalesce(IPAddress.mac, "") == "",
         normalized(IPAddress.mac) == normalized(AutoDiscovery.mac)))
     return db.session.query(IPAddress.id.label("iid"), db.func.max(AutoDiscovery.last_seen).label("seen")
-                            ).join(AutoDiscovery, matched).group_by(IPAddress.id)
+                            ).select_from(IPAddress).join(Subnet).join(AutoDiscovery, matched).group_by(IPAddress.id)
 
 
 def age_group(seen, now):
@@ -96,6 +96,9 @@ def events():
     kind = request.args.get("kind", "")
     q = request.args.get("q", "").strip()
     query = NetworkEvent.query
+    did = request.args.get("device", type=int)
+    if did:
+        query = query.filter_by(device_id=did)
     if kind in EVENT_NAMES:
         query = query.filter_by(kind=kind)
     if state in STATES:
@@ -139,11 +142,13 @@ def matrix(sid):
     ips = list(map(str, addresses))
     items = {x.ip: x for x in IPAddress.query.filter_by(subnet_id=sid).filter(IPAddress.ip.in_(ips))}
     stamps = dict(last_observations().filter(IPAddress.subnet_id == sid, IPAddress.ip.in_(ips)).all())
+    from subnet_scope import source
     conflicts = {ip for (ip,) in db.session.query(NetworkEvent.ip).filter(
-        NetworkEvent.active.is_(True), NetworkEvent.ip.in_(ips))}
+        source(NetworkEvent, subnet.device_id), NetworkEvent.active.is_(True), NetworkEvent.ip.in_(ips))}
     cap = subnet_capacities([subnet])[sid]
     cutoff = datetime.utcnow() - timedelta(days=7)
-    bound_ips = set(db.session.scalars(dhcp_ips().where(DhcpBinding.ip.in_(ips))))
+    bindings = dhcp_ips(subnet.device_id).subquery()
+    bound_ips = set(db.session.scalars(db.select(bindings.c.ip).where(bindings.c.ip.in_(ips))))
     cells = []
     counts = {}
     for addr in addresses:

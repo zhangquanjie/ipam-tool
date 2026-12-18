@@ -1,6 +1,5 @@
 from time_display import zones, local_time
 from datetime import timezone
-from models import dhcp_ips
 from .monitor import dashboard_counts
 from ipaddress import ip_address
 import secrets
@@ -25,12 +24,25 @@ def index():
     query = hosts(IPAddress.query, Subnet.query.filter_by(address_mode="pool").all())
     total = query.count()
     p = paginate(Subnet.query, Subnet, "cidr")
-    used = query.filter_by(status="used").count()
-    free = query.join(Subnet).filter(Subnet.address_mode == "pool", IPAddress.status == "free",
-        IPAddress.ip.notin_(dhcp_ips()), IPAddress.ip.notin_(db.select(NetworkEvent.ip).filter_by(active=True))).count()
-    chart = paginate(Subnet.query, Subnet, "cidr", key="chart")
+    from models import DhcpBinding, DynamicLease, current_leases
+    def matches(model):
+        return db.and_(model.ip == IPAddress.ip, db.or_(Subnet.device_id.is_(None),
+                                                        model.device_id == Subnet.device_id))
+    reserved = db.or_(DhcpBinding.query.filter_by(active=True).filter(matches(DhcpBinding)).exists(),
+                      current_leases().filter(matches(DynamicLease)).exists())
+    joined = query.join(Subnet)
+    used = joined.filter(db.or_(IPAddress.status == "used", db.and_(IPAddress.status == "free", reserved))).count()
+    free = joined.filter(Subnet.address_mode == "pool", IPAddress.status == "free", ~reserved,
+                         ~NetworkEvent.query.filter_by(active=True).filter(matches(NetworkEvent)).exists()).count()
     included = Subnet.query.all()
     caps = subnet_capacities(included)
+    # Rank all subnets before slicing. Keep totals independent of both pagers.
+    ranked = sorted(included, key=lambda s: (not caps[s.id].total, caps[s.id].percent, s.id))
+    limit = 5
+    pages = max(1, (len(ranked) + limit - 1) // limit)
+    page = min(pages, max(1, request.args.get("chart", 1, type=int)))
+    chart = dict(total=len(ranked), page=page, pages=pages,
+                 rows=ranked[(page-1)*limit:page*limit])
     capacity = sum(caps[s.id].total for s in included)
     remaining = sum(caps[s.id].free for s in included)
     auto_total = AutoDiscovery.query.count()

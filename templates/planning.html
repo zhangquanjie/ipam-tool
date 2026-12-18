@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% from 'lists.html' import pager, sort, keep with context %}
+{% from 'meter.html' import meter %}
+{% block content %}
+<div class="pagehead"><h1>{{ '地址容量预警' if alerts else '连续空闲 IP 查找' }}</h1>
+{% if alerts %}<a href="/free-ranges">查找连续空闲 IP →</a>{% else %}<a href="/capacity-alerts">容量预警 →</a>{% endif %}</div>
+<section class="card tablewrap">
+{% if alerts %}
+<p>剩余比例低于 {{limits[0]}}% 关注 · 低于 {{limits[1]}}% 紧张 · 低于 {{limits[2]}}% 严重。每 5 分钟检查一次，等级变化和恢复写入审计日志并按系统设置转发 Syslog。</p>
+<table><tr><th>级别</th><th>网段</th><th>候选空闲</th><th>操作</th></tr>
+{% for s,c in rows %}<tr><td><b class="severity {{c.level}}">{{labels[c.level]}}</b></td><td>{{s.name}} · {{ s.scope_label }} · {{s.cidr}}</td><td>{{meter(c)}}</td>
+<td><a href="{{url_for('ips.available_ips',sid=s.id)}}">查看余量</a>　<a href="/free-ranges?subnet={{s.id}}">查找连续 IP</a></td></tr>
+{% else %}<tr><td colspan="4">当前没有达到预警阈值的网段</td></tr>{% endfor %}</table>
+{% else %}
+<form class="tool-form">
+{{ keep() }}
+<select name="device" aria-label="采集设备" onchange="this.form.elements.subnet.value='';this.form.requestSubmit()">
+<option value="">全部设备</option>
+{% for d in devices %}<option value="{{d.id}}" {{'selected' if did==d.id}}>{{d.name}} · {{d.host}}</option>{% endfor %}
+<option value="0" {{'selected' if did==0}}>未绑定设备</option>
+</select>
+<select name="subnet" aria-label="网段"><option value="">所有网段</option>
+{% for s in subnets %}<option value="{{s.id}}" {{'selected' if sid==s.id}}>{{s.cidr}} · {{s.name}} · {{ s.scope_label }}</option>{% endfor %}</select>
+<label>连续数量 <input type="number" name="count" required min="1" value="{{count}}"></label><button>查找</button><a href="/free-ranges">重置</a></form>
+<p class="muted">每段连续空间推荐一组，不跨网段。排除网关、不可用台账、活跃异常、静态绑定、有效动态租约及近 30 天发现的地址。结果不会自动占用，请分配前核实。</p>
+<table><tr><th>网段</th><th>{{sort('ip','推荐范围')}}</th><th>连续可用至</th><th>连续总数</th></tr>
+{% for s,start,end,last,n in rows %}<tr><td><a href="{{url_for('ips.available_ips',sid=s.id)}}">{{s.name}} · {{ s.scope_label }} · {{s.cidr}}</a></td>
+<td><b>{{start}} – {{end}}</b> <button class="small secondary" data-copy="{{start}} - {{end}}" onclick="copyInfo(this)">复制</button></td><td>{{last}}</td><td>{{n}}</td></tr>
+{% else %}<tr><td colspan="4">{% if not subnets %}该筛选条件下暂无网段。{% else %}没有符合条件的连续地址，可减少数量再试。{% endif %}</td></tr>{% endfor %}</table>
+{% endif %}{{pager(pagination)}}</section>{% endblock %}

@@ -42,7 +42,7 @@ def paginate(query, model, default=None, key="page", fallback=None):
         for sep in (":", "-", "."):
             mac = db.func.replace(mac, sep, "")
         fields["mac"] = db.func.nullif(mac, "")
-    for name in ("last_seen", "discovered_at"):
+    for name in ("last_seen", "discovered_at", "expires"):
         if hasattr(model, name):
             fields[name] = getattr(model, name)
     selected = request.args.get("sort_by")

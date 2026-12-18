@@ -1,5 +1,11 @@
 {% extends 'base.html' %}{% block content %}<h1>系统设置</h1><div class="card"><form method="post" class="grid"><label>系统名称<input name="system_name" value="{{system_name}}" required></label><label>自动扫描间隔（分钟）<input name="scan_interval_minutes" type="number" min="1" value="{{scan_interval}}"></label><button>保存设置</button></form><p class="muted">扫描器每分钟检查一次是否到期，只扫描已启用且开启“自动扫描”的核心/汇聚设备。</p></div>
 <div class="card">
+<h2>地址容量预警</h2>
+<form class="grid" method="post" action="/capacity-limits">
+<input type="hidden" name="token" value="{{token}}">
+{% for key,label in [('warning','关注'),('low','紧张'),('critical','严重')] %}
+<label>{{label}} · 余量低于 (%)<input type="number" name="{{key}}" min="1" max="100" required value="{{limits[loop.index0]}}"></label>
+{% endfor %}<button>保存预警阈值</button></form></div><div class="card">
 <h2>系统时区</h2>
 <form method="post" class="grid" action="{{ url_for('system.configure_timezone') }}">
     <input type="hidden" name="token" value="{{ token }}">

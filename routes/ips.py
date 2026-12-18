@@ -11,6 +11,8 @@ from extensions import db
 from models import Subnet, IPAddress, AutoDiscovery, NetworkEvent
 from utils import log, encrypt_secret, decrypt_secret, admin_required
 
+from subnet_scope import assign, choices, source
+
 ips_bp = Blueprint('ips', __name__)
 
 def apply_ip_form(item):
@@ -31,7 +33,7 @@ def pick(row, *keys):
         if row.get(key) is not None: return row.get(key, "").strip()
     return ""
 
-EXPORT_COLUMNS = ["IP","MAC","设备类型","设备名称","所属VLAN","登录方式","登录端口","用户名","密码","设备位置","负责人","用途","备注","申请时间","状态","所属网段"]
+EXPORT_COLUMNS = ["IP","MAC","设备类型","设备名称","所属VLAN","登录方式","登录端口","用户名","密码","设备位置","负责人","用途","备注","申请时间","状态","所属网段","区域","采集设备"]
 
 @ips_bp.get("/subnets/<int:sid>/available")
 @login_required
@@ -49,21 +51,29 @@ def subnets():
     if request.method == "POST":
         try:
             net = ipaddress.ip_network(request.form["cidr"].strip(), strict=False); cidr = str(net)
-            if Subnet.query.filter_by(cidr=cidr).first(): raise ValueError("该网段已存在")
+
             mode = request.form.get("address_mode", "manual")
             if mode not in ("manual", "pool"): raise ValueError("无效的地址管理模式")
             if mode == "pool" and net.num_addresses > 65536: raise ValueError("地址池最多 65536 个地址")
             s = Subnet(name=request.form["name"].strip(), cidr=cidr, vlan=request.form.get("vlan", "").strip(),
                        gateway=request.form.get("gateway", "").strip(), location=request.form.get("location", "").strip(),
                        description=request.form.get("description", "").strip(), address_mode=mode)
+            assign(s, request.form)
             db.session.add(s); db.session.flush()
             if mode == "pool":
                 summary = populate_pool(s)
-            db.session.commit(); log("创建网段", f"{cidr} / {mode}"); flash("网段创建成功" + ("，" + summary if mode == "pool" else ""), "success")
+            db.session.commit(); log("创建网段", f"{cidr} / {mode} / {s.scope_label}"); flash("网段创建成功" + ("，" + summary if mode == "pool" else ""), "success")
         except Exception as e: db.session.rollback(); flash(str(e), "danger")
-    pagination = paginate(Subnet.query, Subnet)
+    query = Subnet.query
+    region = request.args.get("region", "")
+    did = request.args.get("device", type=int)
+    if region:
+        query = query.filter_by(region=region)
+    if did is not None:
+        query = query.filter_by(device_id=did or None)
+    pagination = paginate(query, Subnet, "cidr")
     items = pagination.items
-    return render_template("subnets.html", subnets=items, capacities=subnet_capacities(items), pagination=pagination)
+    return render_template("subnets.html", **choices(), region=region, did=did, subnets=items, capacities=subnet_capacities(items), pagination=pagination)
 
 
 @ips_bp.route("/subnets/<int:sid>/edit", methods=["GET", "POST"])
@@ -73,6 +83,8 @@ def edit_subnet(sid):
     s = db.get_or_404(Subnet, sid)
     if request.method == "POST":
         try:
+            old_device = s.device_id
+            assign(s, request.form)
             original_mode, original_vlan = s.address_mode, s.vlan
             target = request.form.get("address_mode", original_mode)
             if target not in ("manual", "pool"):
@@ -88,8 +100,11 @@ def edit_subnet(sid):
                 summary = populate_pool(s) if target == "pool" else remove_placeholders(s, original_vlan)
             elif target == "pool":
                 reserve_gateway(s)
+                if old_device != s.device_id:
+                    from pool import sync_pool
+                    sync_pool(s)
             db.session.commit()
-            log("修改网段", f"{s.cidr} {original_mode} → {target} {summary}")
+            log("修改网段", f"{s.cidr} {s.scope_label} {original_mode} → {target} {summary}")
             flash("网段信息已更新 " + summary, "success")
         except IntegrityError:
             db.session.rollback()
@@ -99,7 +114,7 @@ def edit_subnet(sid):
             flash(str(e), "danger")
         else:
             return redirect(url_for("ips.subnets"))
-    return render_template("subnet_form.html", s=s)
+    return render_template("subnet_form.html", s=s, **choices())
 
 @ips_bp.post("/subnets/<int:sid>/delete")
 @login_required
@@ -109,13 +124,16 @@ def delete_subnet(sid):
     db.session.delete(s); db.session.commit()
     log("删除网段", cidr); flash("网段已删除", "success"); return redirect(url_for("ips.subnets"))
 
-def filtered_ips(query):
+def filtered_ips(query, pool=None):
     q = request.args.get("q", "").strip()
     status = request.args.get("status", "")
     if q:
         fields = ("ip", "mac", "device_name", "device_type", "vlan", "owner", "location", "purpose", "note")
         query = query.filter(db.or_(*(getattr(IPAddress, f).ilike(f"%{q}%") for f in fields)))
-    if status:
+    if pool and status == "used":
+        query = query.filter(db.or_(IPAddress.status == "used",
+            db.and_(IPAddress.status == "free", IPAddress.ip.in_(dhcp_ips(pool.device_id)))))
+    elif status:
         query = query.filter(IPAddress.status == status)
     return query
 
@@ -144,17 +162,19 @@ def pool_manager():
     p = None
     conflicts = set()
     if active:
-        conflicts = {ip for (ip,) in db.session.query(NetworkEvent.ip).filter_by(active=True)}
+        conflicts = {ip for (ip,) in db.session.query(NetworkEvent.ip).filter_by(active=True).filter(source(NetworkEvent, active.device_id))}
         query = hosts(IPAddress.query.filter_by(subnet_id=sid), [active])
         if request.args.get("status") == "free":
             query = query.filter(db.func.coalesce(IPAddress.mac, "") == "", IPAddress.ip != (active.gateway or ""),
-                                 IPAddress.ip.notin_(conflicts), IPAddress.ip.notin_(dhcp_ips()))
-        p = paginate(filtered_ips(query), IPAddress, "ip")
-    reserved = set(db.session.scalars(dhcp_ips().where(DhcpBinding.ip.in_([x.ip for x in p.items])))) if p else set()
+                                 IPAddress.ip.notin_(conflicts), IPAddress.ip.notin_(dhcp_ips(active.device_id)))
+        p = paginate(filtered_ips(query, pool=active), IPAddress, "ip")
+    reserved = set(db.session.scalars(db.select(DhcpBinding.ip).filter_by(active=True).where(source(DhcpBinding, active.device_id), DhcpBinding.ip.in_([x.ip for x in p.items])))) if p else set()
+    from models import DynamicLease, current_leases
+    leased = {x.ip for x in current_leases().filter(source(DynamicLease, active.device_id), DynamicLease.ip.in_([i.ip for i in p.items]))} if p else set()
     visible = list(groups.items)
     if active and active not in visible:
         visible.append(active)
-    return render_template("pool.html", groups=groups, active=active, pagination=p, conflicts=conflicts, reserved=reserved,
+    return render_template("pool.html", groups=groups, active=active, pagination=p, conflicts=conflicts, reserved=reserved, leased=leased,
                            capacities=subnet_capacities(visible) if visible else {})
 
 
@@ -178,7 +198,7 @@ def add_ip():
             if not sid.isdigit(): raise ValueError("请选择所属网段")
             subnet = db.session.get(Subnet, int(sid))
             if not subnet or subnet.address_mode != "manual" or ipaddress.ip_address(raw_ip) not in ipaddress.ip_network(subnet.cidr, strict=False): raise ValueError("IP 不属于所选网段")
-            item = IPAddress.query.filter_by(ip=raw_ip).first()
+            item = IPAddress.query.filter_by(subnet_id=subnet.id, ip=raw_ip).first()
             if item and item.subnet_id != subnet.id:
                 raise ValueError("该 IP 已在其他网段中")
             if not item: 
@@ -207,9 +227,9 @@ def delete_ip(iid):
     if item.subnet.address_mode == "pool":
         return redirect(url_for("ips.pool_manager", subnet=item.subnet_id))
     if mac:
-        AutoDiscovery.query.filter(db.or_(AutoDiscovery.ip == ip, AutoDiscovery.mac == mac)).update({"is_in_ledger": False})
+        AutoDiscovery.query.filter(source(AutoDiscovery, item.subnet.device_id)).filter(db.or_(AutoDiscovery.ip == ip, AutoDiscovery.mac == mac)).update({"is_in_ledger": False})
     else:
-        AutoDiscovery.query.filter_by(ip=ip).update({"is_in_ledger": False})
+        AutoDiscovery.query.filter(source(AutoDiscovery, item.subnet.device_id)).filter_by(ip=ip).update({"is_in_ledger": False})
 
     db.session.delete(item)
     msg = "台账记录已删除"
@@ -225,9 +245,9 @@ def bulk_delete_ips():
     for item in IPAddress.query.join(Subnet).filter(Subnet.address_mode=="manual", IPAddress.id.in_(ids)).all():
         ip = item.ip; mac = item.mac
         if mac:
-            AutoDiscovery.query.filter(db.or_(AutoDiscovery.ip == ip, AutoDiscovery.mac == mac)).update({"is_in_ledger": False})
+            AutoDiscovery.query.filter(source(AutoDiscovery, item.subnet.device_id)).filter(db.or_(AutoDiscovery.ip == ip, AutoDiscovery.mac == mac)).update({"is_in_ledger": False})
         else:
-            AutoDiscovery.query.filter_by(ip=ip).update({"is_in_ledger": False})
+            AutoDiscovery.query.filter(source(AutoDiscovery, item.subnet.device_id)).filter_by(ip=ip).update({"is_in_ledger": False})
 
         db.session.delete(item)
         count += 1
@@ -240,14 +260,14 @@ def export_csv():
     output = io.StringIO(); w = csv.writer(output); w.writerow(EXPORT_COLUMNS)
     log("导出地址台账")
     for x in hosts(IPAddress.query, Subnet.query.filter_by(address_mode="pool").all()).order_by(IPAddress.subnet_id, IPAddress.id).all():
-        w.writerow([x.ip, x.mac, x.device_type, x.device_name, x.vlan, x.login_method, x.login_ports, x.login_username, decrypt_secret(x.login_password), x.location, x.owner, x.purpose, x.note, x.application_time.strftime("%Y-%m-%d %H:%M") if x.application_time else "", x.status, x.subnet.cidr])
+        w.writerow([x.ip, x.mac, x.device_type, x.device_name, x.vlan, x.login_method, x.login_ports, x.login_username, decrypt_secret(x.login_password), x.location, x.owner, x.purpose, x.note, x.application_time.strftime("%Y-%m-%d %H:%M") if x.application_time else "", x.status, x.subnet.cidr, x.subnet.region, device_name(x.subnet)])
     return send_file(io.BytesIO(output.getvalue().encode("utf-8-sig")), mimetype="text/csv", as_attachment=True, download_name="ipam_export.csv")
 
 @ips_bp.get("/manual/import-template.csv")
 @login_required
 def import_template():
     output = io.StringIO(); w = csv.writer(output); w.writerow(EXPORT_COLUMNS)
-    w.writerow(["192.168.1.10","00:11:22:33:44:55","交换机","SW-01","10","SSH/HTTPS","22/443","admin","示例密码","1号机房","张三","核心","示例","2026-07-30 09:00","used","192.168.1.0/24"])
+    w.writerow(["192.168.1.10","00:11:22:33:44:55","交换机","SW-01","10","SSH/HTTPS","22/443","admin","示例密码","1号机房","张三","核心","示例","2026-07-30 09:00","used","192.168.1.0/24","",""])
     return send_file(io.BytesIO(output.getvalue().encode("utf-8-sig")), mimetype="text/csv", as_attachment=True, download_name="手工台账导入模板.csv")
 
 
@@ -256,7 +276,7 @@ DETAILS = {
     "登录方式": "login_method", "登录端口": "login_ports", "用户名": "login_username",
     "设备位置": "location", "负责人": "owner", "用途": "purpose", "备注": "note",
 }
-POOL_COLUMNS = ["所属网段", "IP", "MAC", *DETAILS, "申请时间", "密码"]
+POOL_COLUMNS = ["区域", "采集设备", "所属网段", "IP", "MAC", *DETAILS, "申请时间", "密码"]
 
 
 def read_rows(upload, pool):
@@ -266,9 +286,10 @@ def read_rows(upload, pool):
     names = reader.fieldnames or []
     if not names or len(names) != len(set(names)):
         raise ValueError("缺少表头或存在重复列")
-    if pool and set(names) != set(POOL_COLUMNS):
+    is_pool = set(names) - {"区域","采集设备"} == set(POOL_COLUMNS) - {"区域","采集设备"}
+    if pool and not is_pool:
         raise ValueError("请使用地址池专用模板，保留原始列名")
-    if not pool and set(names) == set(POOL_COLUMNS):
+    if not pool and is_pool:
         raise ValueError("请使用手工台账模板")
     if not pool and (not {"IP", "ip"}.intersection(names) or
                      not {"所属网段", "Subnet", "subnet"}.intersection(names)):
@@ -307,11 +328,31 @@ def update_details(item, row, line):
     return changed
 
 
+def device_name(subnet):
+    return subnet.device.name if subnet.device else ""
+
+
+def import_subnet(row, line, scope=None):
+    cidr = pick(row, "所属网段", "Subnet", "subnet")
+    region, device = pick(row, "区域"), pick(row, "采集设备")
+    from flask import g
+    if not hasattr(g, "import_networks"):
+        g.import_networks = {}
+        for s in Subnet.query.order_by(Subnet.id).all():
+            g.import_networks.setdefault(s.cidr, []).append(s)
+    candidates = [scope] if scope else g.import_networks.get(cidr, [])
+    matches = [s for s in candidates if s.cidr == cidr and (not region or region == s.region)
+               and (not device or device in (device_name(s), s.device.host if s.device else ""))]
+    if len(matches) != 1:
+        raise ValueError(f"第 {line} 行网段不匹配或不唯一，请核对区域和采集设备（可填管理 IP）")
+    return matches[0]
+
+
 def import_manual_rows(rows):
     count = 0
     for line, row in rows:
         cidr = pick(row, "所属网段", "Subnet", "subnet")
-        subnet = Subnet.query.filter_by(cidr=cidr, address_mode="manual").with_for_update().first()
+        subnet = Subnet.query.filter_by(id=import_subnet(row,line).id, address_mode="manual").with_for_update().first()
         if not subnet:
             raise ValueError(f"第 {line} 行所属网段不存在或不属于手工台账")
         try:
@@ -320,7 +361,7 @@ def import_manual_rows(rows):
             raise ValueError(f"第 {line} 行 IP 格式错误")
         if addr not in ipaddress.ip_network(cidr, strict=False):
             raise ValueError(f"第 {line} 行 IP 不属于该网段")
-        item = IPAddress.query.filter_by(ip=str(addr)).with_for_update().first()
+        item = IPAddress.query.filter_by(subnet_id=subnet.id, ip=str(addr)).with_for_update().first()
         if item and item.subnet_id != subnet.id:
             raise ValueError(f"第 {line} 行 IP 已属于其他网段")
         if not item:
@@ -362,9 +403,11 @@ def pool_template():
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=POOL_COLUMNS)
     writer.writeheader()
-    items = pool_records(scope).with_entities(Subnet.cidr, IPAddress.ip, IPAddress.mac).all()
-    for cidr, ip, mac in sorted(items, key=lambda x: (x.cidr, int(ipaddress.ip_address(x.ip)))):
-        writer.writerow({"所属网段": cidr, "IP": ip, "MAC": mac or ""})
+    networks = {s.id:s for s in Subnet.query.all()}
+    items = pool_records(scope).with_entities(Subnet.cidr, IPAddress.ip, IPAddress.mac, Subnet.id).all()
+    for cidr, ip, mac, sid in sorted(items, key=lambda x: (x.cidr, int(ipaddress.ip_address(x.ip)))):
+        s = networks[sid]
+        writer.writerow({"区域": s.region, "采集设备": device_name(s), "所属网段": cidr, "IP": ip, "MAC": mac or ""})
     log("下载地址池模板", f"{scope.cidr if scope else '全部地址池'}，共 {len(items)} 条")
     response = send_file(io.BytesIO(output.getvalue().encode("utf-8-sig")), mimetype="text/csv",
                          as_attachment=True, download_name="地址池资料导入模板.csv")
@@ -384,19 +427,20 @@ def import_pool_rows(rows, scope):
     pending = {}
     for line, row in rows:
         ip = row["IP"].strip()
-        if ip in pending:
+        key = (import_subnet(row, line, scope).id, ip)
+        if key in pending:
             raise ValueError(f"第 {line} 行 IP 重复")
         if not ip or not mac_key(row["MAC"]):
             raise ValueError(f"第 {line} 行缺少 IP 或 MAC 无效，请删除无 MAC 的行")
-        pending[ip] = (line, row)
+        pending[key] = (line, row)
     count = 0
     # Lock current bindings until commit so an ARP refresh cannot race the comparison.
     query = pool_records(scope).add_columns(Subnet.cidr)
     ips = sorted(pending)
     for offset in range(0, len(ips), 500):
         chunk = ips[offset:offset+500]
-        found = query.filter(IPAddress.ip.in_(chunk)).order_by(IPAddress.id).with_for_update().all()
-        records = {item.ip: (item, cidr) for item, cidr in found}
+        found = query.filter(db.tuple_(IPAddress.subnet_id, IPAddress.ip).in_(chunk)).order_by(IPAddress.id).with_for_update().all()
+        records = {(item.subnet_id, item.ip): (item, cidr) for item, cidr in found}
         for ip in chunk:
             line, row = pending[ip]
             if ip not in records:

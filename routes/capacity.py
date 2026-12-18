@@ -1,4 +1,3 @@
-from models import DhcpBinding
 from bisect import bisect_left, bisect_right
 from datetime import datetime, timedelta
 from ipaddress import ip_address, ip_network
@@ -8,7 +7,7 @@ from models import AccessHistory, AutoDiscovery, IPAddress, NetworkEvent
 
 
 class Capacity:
-    def __init__(self, subnet, addresses, seen):
+    def __init__(self, subnet, addresses, seen, limits=(20, 10, 5)):
         net = ip_network(subnet.cidr, strict=False)
         self.net = net
         start, end = net.network_address, net.broadcast_address
@@ -35,7 +34,18 @@ class Capacity:
         self.blocked = blocked
         self.free = net.num_addresses - len(blocked)
         self.percent = self.free * 100 / self.total if self.total else 0
-        self.level = "low" if self.percent <= 10 else "warning" if self.percent <= 25 else "normal"
+        self.level = "normal"
+        for threshold, level in zip(limits, ("warning", "low", "critical")):
+            if self.total and self.percent < threshold:
+                self.level = level
+
+    def runs(self, minimum):
+        cursor = int(self.net.network_address)
+        addr = type(self.net.network_address)
+        for stop in sorted(map(int, self.blocked)) + [int(self.net.broadcast_address) + 1]:
+            if stop - cursor >= minimum:
+                yield addr(cursor), addr(cursor + minimum - 1), addr(stop - 1), stop - cursor
+            cursor = stop + 1
 
     def page(self, page, size=30, descending=False):
         # Skip whole gaps so even the last page of an IPv6 subnet is bounded.
@@ -65,32 +75,47 @@ class Capacity:
 
 
 def subnet_capacities(subnets):
+    from capacity_alerts import thresholds
+    from models import Subnet, DynamicLease, DhcpBinding, current_leases
+    from collections import defaultdict
+    limits = thresholds()
+    groups = defaultdict(list)
+    for subnet in subnets:
+        groups[subnet.device_id].append(subnet)
+    if not groups:
+        return {}
     cutoff = datetime.utcnow() - timedelta(days=30)
-    # History also covers discoveries removed from the review list.
-    observations = db.select(AutoDiscovery.ip, AutoDiscovery.last_seen).filter(
+    observations = db.select(AutoDiscovery.device_id, AutoDiscovery.ip, AutoDiscovery.last_seen).filter(
         AutoDiscovery.last_seen >= cutoff
-    ).union_all(db.select(AccessHistory.ip, AccessHistory.discovered_at).filter(
+    ).union_all(db.select(AccessHistory.device_id, AccessHistory.ip, AccessHistory.discovered_at).filter(
         AccessHistory.discovered_at >= cutoff
     )).subquery()
-    recent = db.session.query(observations.c.ip, db.func.max(observations.c.last_seen)).group_by(
-        observations.c.ip
-    )
-    seen = {}
-    for raw, stamp in recent:
+    recent = db.session.query(observations.c.device_id, observations.c.ip,
+        db.func.max(observations.c.last_seen)).group_by(observations.c.device_id, observations.c.ip)
+    unavailable = db.session.query(Subnet.device_id, IPAddress.ip).select_from(IPAddress).join(Subnet).filter(
+        IPAddress.status != "free").union_all(
+        db.session.query(NetworkEvent.device_id, NetworkEvent.ip).filter_by(active=True),
+        db.session.query(DhcpBinding.device_id, DhcpBinding.ip).filter_by(active=True),
+        current_leases().with_entities(DynamicLease.device_id, DynamicLease.ip))
+    seen, blocked = defaultdict(dict), defaultdict(set)
+    for did, raw, stamp in recent:
         try:
             addr = ip_address(raw)
         except ValueError:
             continue
-        seen[addr] = max(stamp, seen.get(addr, stamp))
-
-    # IPs are globally unique in the ledger, including overlapping subnets.
-    occupied = set(seen)
-    unavailable = db.session.query(IPAddress.ip).filter(IPAddress.status != "free").union_all(
-        db.session.query(NetworkEvent.ip).filter_by(active=True), db.session.query(DhcpBinding.ip).filter_by(active=True))
-    for (raw,) in unavailable:
+        for key in {did, None} & groups.keys():
+            seen[key][addr] = max(stamp, seen[key].get(addr, stamp))
+    for did, raw in unavailable:
         try:
-            occupied.add(ip_address(raw))
+            addr = ip_address(raw)
         except ValueError:
             continue
-    index = {v: sorted(addr for addr in occupied if addr.version == v) for v in (4, 6)}
-    return {s.id: Capacity(s, index[ip_network(s.cidr, strict=False).version], seen) for s in subnets}
+        for key in {did, None} & groups.keys():
+            blocked[key].add(addr)
+    result = {}
+    for key, items in groups.items():
+        occupied = blocked[key].union(seen[key])
+        index = {v: sorted(a for a in occupied if a.version == v) for v in (4, 6)}
+        for s in items:
+            result[s.id] = Capacity(s, index[ip_network(s.cidr, strict=False).version], seen[key], limits)
+    return result

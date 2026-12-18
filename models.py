@@ -17,7 +17,15 @@ class User(UserMixin, db.Model):
 class Subnet(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
-    cidr = db.Column(db.String(64), unique=True, nullable=False)
+    cidr = db.Column(db.String(64), nullable=False)
+    region = db.Column(db.String(120), nullable=False, default="", server_default="")
+    device_id = db.Column(db.Integer, db.ForeignKey("network_device.id"))
+    device = db.relationship("NetworkDevice")
+    __table_args__ = (db.Index("uq_subnet_device_net", db.func.coalesce(device_id, 0), cidr, unique=True),)
+
+    @property
+    def scope_label(self):
+        return " · ".join(filter(None, (self.region, self.device.name if self.device else "未绑定")))
     vlan = db.Column(db.String(32), default="")
     gateway = db.Column(db.String(64), default="")
     location = db.Column(db.String(120), default="")
@@ -29,7 +37,8 @@ class Subnet(db.Model):
 class IPAddress(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     subnet_id = db.Column(db.Integer, db.ForeignKey("subnet.id"), nullable=False)
-    ip = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    ip = db.Column(db.String(64), nullable=False, index=True)
+    __table_args__ = (db.UniqueConstraint("subnet_id", "ip", name="uq_subnet_ip"),)
     status = db.Column(db.String(16), default="used", index=True)
     hostname = db.Column(db.String(120), default="")
     device_type = db.Column(db.String(80), default="")
@@ -121,6 +130,8 @@ class AppSetting(db.Model):
 
 
 class NetworkEvent(db.Model):
+    device_id = db.Column(db.Integer, db.ForeignKey("network_device.id", ondelete="SET NULL"))
+    device = db.relationship("NetworkDevice")
     id = db.Column(db.Integer, primary_key=True)
     kind = db.Column(db.String(16), nullable=False, index=True)
     ip = db.Column(db.String(64), nullable=False, index=True)
@@ -163,8 +174,13 @@ class DhcpBinding(db.Model):
     __table_args__ = (db.UniqueConstraint("device_id", "pool", "ip", "mac"),)
 
 
-def dhcp_ips():
-    return db.select(DhcpBinding.ip).filter_by(active=True)
+def dhcp_ips(did=None):
+    static = db.select(DhcpBinding.ip).filter_by(active=True)
+    dynamic = current_leases().with_entities(DynamicLease.ip)
+    if did:
+        static = static.filter_by(device_id=did)
+        dynamic = dynamic.filter_by(device_id=did)
+    return static.union_all(dynamic.statement)
 
 
 class DhcpDaily(db.Model):
@@ -173,3 +189,34 @@ class DhcpDaily(db.Model):
     pool = db.Column(db.String(128), primary_key=True)
     bindings = db.Column(db.Integer, nullable=False)
     observed_at = db.Column(db.DateTime, nullable=False)
+
+
+class DynamicLease(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    device_id = db.Column(db.Integer, db.ForeignKey("network_device.id", ondelete="CASCADE"), nullable=False, index=True)
+    device = db.relationship("NetworkDevice")
+    pool = db.Column(db.String(128), nullable=False)
+    ip = db.Column(db.String(64), nullable=False, index=True)
+    mac = db.Column(db.String(64), nullable=False, default="")
+    client = db.Column(db.String(160), nullable=False)
+    state = db.Column(db.String(16), nullable=False)
+    expires = db.Column(db.DateTime, index=True)
+    last_seen = db.Column(db.DateTime, nullable=False)
+    __table_args__ = (db.UniqueConstraint("device_id", "pool", "ip"),)
+
+
+class LeaseRun(db.Model):
+    device_id = db.Column(db.Integer, db.ForeignKey("network_device.id", ondelete="CASCADE"), primary_key=True)
+    last_success = db.Column(db.DateTime)
+    last_attempt = db.Column(db.DateTime)
+    message = db.Column(db.String(200))
+
+
+def current_leases():
+    return DynamicLease.query.filter(db.or_(DynamicLease.expires.is_(None), DynamicLease.expires > datetime.utcnow()))
+
+
+class CapacityState(db.Model):
+    subnet_id = db.Column(db.Integer, db.ForeignKey("subnet.id", ondelete="CASCADE"), primary_key=True)
+    level = db.Column(db.String(16), nullable=False)
+    changed = db.Column(db.DateTime, nullable=False)

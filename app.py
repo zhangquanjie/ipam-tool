@@ -23,6 +23,8 @@ def migrate_schema(app):
     with app.app_context():
         inspector = inspect(db.engine)
         tables = inspector.get_table_names()
+        from subnet_scope import migrate
+        migrate(inspector)
         
         if "ip_address" in tables:
             cols = {c["name"] for c in inspector.get_columns("ip_address")}
@@ -109,7 +111,9 @@ def create_app():
     app.jinja_env.filters["local_time"] = local_time
     @app.context_processor
     def inject_settings():
-        return {"timezone_name": zone().key, "system_name": setting("system_name", "IPAM 地址管理")}
+        from models import CapacityState
+        from capacity_alerts import thresholds
+        return {"limits": thresholds(), "alert_count": CapacityState.query.filter(CapacityState.level != "normal").count(), "timezone_name": zone().key, "system_name": setting("system_name", "IPAM 地址管理")}
 
     # 注入前端所需的文本拼接函数
     def copy_ledger_text(x):
@@ -140,6 +144,12 @@ def create_app():
     from routes.monitor import monitor_bp
     from routes.dhcp import dhcp_bp
     from routes.trends import trends_bp
+    from routes.leases import leases_bp
+    from routes.planning import planning_bp
+    from routes.search import search_bp
+    app.register_blueprint(search_bp)
+    app.register_blueprint(planning_bp)
+    app.register_blueprint(leases_bp)
     app.register_blueprint(trends_bp)
     app.register_blueprint(dhcp_bp)
     app.register_blueprint(monitor_bp)

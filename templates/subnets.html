@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% from 'lists.html' import pager, sort, keep with context %}
+{% from 'subnet_scope.html' import ownership, filters %}
 {% block content %}
 <h1>网段管理</h1>
 <div class="card">
@@ -11,6 +12,7 @@
         <label>CIDR
             <input name="cidr" required placeholder="192.168.10.0/24">
         </label>
+        {{ownership(devices,regions)}}
         <label>VLAN
             <input name="vlan" placeholder="10">
         </label>
@@ -35,12 +37,13 @@
 </div>
 
 <div class="card">
-    <h2>网段地址余量</h2>
+    <h2 id="networks" style="scroll-margin-top:68px">网段地址余量 · {{pagination.total}} 个网段</h2>
+    {{filters(devices,regions,region,did)}}<p><a href="/free-ranges">连续空闲 IP 查找</a>　<a href="/capacity-alerts">容量预警</a></p>
     <p class="muted">点击余量条查看候选 IP。已排除网关、台账中已用、保留、离线的地址，以及近 30 天自动采集到的地址。</p>
     <div class="tablewrap">
     <table>
         <tr>
-            <th>名称</th>
+            <th>名称</th><th>区域</th><th>采集设备</th>
             <th>{{ sort('cidr','CIDR') }}</th>
             <th>地址余量</th>
             <th>VLAN</th>
@@ -51,7 +54,7 @@
         </tr>
         {% for s in subnets %}
         <tr>
-            <td>{{ s.name }}</td>
+            <td>{{ s.name }}</td><td>{{s.region or '—'}}</td><td>{{s.device.name if s.device else '未绑定'}}</td>
             <td><a href="{{ url_for('ips.ips_list', subnet=s.id) }}">{{ s.cidr }}</a></td>
             {% set cap = capacities[s.id] %}
             <td class="capacity {{ cap.level }}">
@@ -85,7 +88,7 @@
             </td>
         </tr>
         {% else %}
-        <tr><td colspan="8">暂无网段</td></tr>
+        <tr><td colspan="10">暂无网段</td></tr>
         {% endfor %}
     </table>
     </div>

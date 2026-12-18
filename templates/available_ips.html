@@ -2,13 +2,13 @@
 {% from 'lists.html' import pager, sort, keep with context %}
 {% block content %}
 <a href="{{ url_for('ips.subnets') }}">‹ 返回网段管理</a>
-<h1>{{ subnet.name }} · {{ subnet.cidr }}</h1>
+<h1>{{ subnet.name }} · {{ subnet.scope_label }} · {{ subnet.cidr }}</h1><p><a href="/free-ranges?subnet={{subnet.id}}">连续空闲 IP 查找</a>　<a href="/capacity-alerts">容量预警</a></p>
 <div class="card">
     <h2>候选空闲 IP（{{ cap.free }} / {{ cap.total }}）</h2>
     {% if cap.last_seen %}
     <p>本网段最近发现设备的时间为 {{ cap.last_seen|local_time('%Y-%m-%d %H:%M') }} {{ timezone_name }}。</p>
     {% else %}
-    <p><strong>近 30 天本网段没有自动发现记录，以下结果仅依据台账和网段配置。</strong></p>
+    <p><strong>近 30 天本网段没有自动发现记录，以下结果同时参考台账、异常和 DHCP 快照。</strong></p>
     {% endif %}
     <p class="muted">已排除网关、已用、保留、离线地址及近 30 天 SNMP 或 SSH 采集到的地址。ARP 表可能遗漏关机或静默设备，分配前请核实。</p>
     {{ sort("ip","按 IP 排序") }}

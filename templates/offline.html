@@ -6,7 +6,7 @@
 <section class="card">
   <form class="filters" method="get">{{ keep() }}
     <input name="q" placeholder="IP、MAC、设备、负责人" value="{{ q }}">
-    <select name="subnet"><option value="">全部网段</option>{% for s in subnets %}<option value="{{ s.id }}" {{ 'selected' if sid==s.id }}>{{ s.cidr }} · {{ s.name }}</option>{% endfor %}</select>
+    <select name="subnet"><option value="">全部网段</option>{% for s in subnets %}<option value="{{ s.id }}" {{ 'selected' if sid==s.id }}>{{ s.cidr }} · {{ s.name }} · {{ s.scope_label }}</option>{% endfor %}</select>
     <input type="hidden" name="age" value="{{ group }}"><button>筛选</button>
   </form>
   <div class="monitor-stats">

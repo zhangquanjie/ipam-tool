@@ -4,13 +4,18 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>{{system_name}}</title>
-    <link rel="stylesheet" href="{{ url_for('static',filename='style.css',v='6.0-trends') }}">
+    <link rel="stylesheet" href="{{ url_for('static',filename='style.css',v='6.0-nav') }}">
+    <link rel="stylesheet" href="{{ url_for('static',filename='navigation.css') }}">
+    <script defer src="{{ url_for('static',filename='navigation.js',v=2) }}"></script>
+    <link rel="stylesheet" href="{{url_for('static',filename='features.css',v=2)}}">
 </head>
 <body>
 <header>
     <div class="brand">{{system_name}} <small class="version-tag">v6.0</small></div>
     {% if current_user.is_authenticated %}
-    <nav>
+    <nav aria-label="主导航">
+      <div class="nav-strip">
+       <div class="nav-links">
         <a href="{{ url_for('system.index') }}">总览</a>
         <a href="{{ url_for('ips.subnets') }}">网段</a>
         <a href="{{ url_for('ips.manual_ledger') }}">手工台账</a>
@@ -21,8 +26,11 @@
 
         <a href="{{ url_for('monitor.events') }}">异常管理</a>
         <a href="{{ url_for('monitor.offline') }}">离线分析</a>
+        <a href="/capacity-alerts">容量预警{% if alert_count %} <b style="color:#ffb15f">{{alert_count}}</b>{% endif %}</a>
+        <a href="/free-ranges">连续空闲 IP</a>
         {% if current_user.role=='admin' %}
         <a href="{{ url_for('dhcp.index') }}">DHCP 绑定</a>
+        <a href="/leases">动态租约</a>
         <a href="{{ url_for('auto.devices') }}">采集设备</a>
         <a href="{{ url_for('system.settings') }}">系统设置</a>
         <a href="{{ url_for('auth.users') }}">用户</a>
@@ -31,10 +39,19 @@
 
         <a href="{{ url_for('ips.export_csv') }}">导出</a>
 
-        <button class="theme-btn" onclick="toggleTheme()">&#x1F319;</button>
-        <button class="theme-btn" onclick="nextTheme()">&#x1F3A8;</button>
+       </div>
+       <details class="nav-more" hidden>
+         <summary>更多</summary>
+         <div class="nav-panel"><div class="nav-extra"></div></div>
+       </details>
+      </div>
+      <a href="/search" class="quick-search" title="全局搜索 (Ctrl + K)" aria-label="全局搜索"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15L22 22"/></svg></a>
+      <div class="nav-tools">
+        <button class="theme-btn" title="切换明暗模式" aria-label="切换明暗模式" onclick="toggleTheme()">&#x1F319;</button>
+        <button class="theme-btn" title="切换配色" aria-label="切换配色" onclick="nextTheme()">&#x1F3A8;</button>
         <span>{{current_user.username}} / {{current_user.role}}</span>
         <a href="{{ url_for('auth.logout') }}">退出</a>
+      </div>
     </nav>
     {% endif %}
 </header>
